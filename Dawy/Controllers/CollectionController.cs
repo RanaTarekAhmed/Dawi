@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Dawi.Data;
 using Dawi.Models;
+using Dawi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -124,6 +125,14 @@ namespace Dawi.Controllers
 
             request.CollectedAt = DateTime.UtcNow;
             request.Status = RequestStatus.Collected;
+
+            await NotificationService.NotifyUsersAsync(
+                _context,
+                new[] { request.Product.DonorId },
+                "تم تسليم تبرعك",
+                $"تم تسليم '{request.Product.ProductName}' إلى المستفيد بنجاح. شكراً لمساهمتك.",
+                "/Donation");
+
             await _context.SaveChangesAsync();
 
             TempData["SuccessMessage"] = "تم تأكيد تسليم الدواء بنجاح.";

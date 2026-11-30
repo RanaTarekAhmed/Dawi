@@ -2,6 +2,7 @@
 using System.Security.Claims;
 using Dawi.Data;
 using Dawi.Models;
+using Dawi.Services;
 using Dawi.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -177,6 +178,34 @@ namespace Dawi.Controllers
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
+
+            // إشعار صيدلية المنتج بوجود طلب جديد، وإشعار المتبرع بطلب تبرعه
+            if (product.PharmacyId.HasValue)
+            {
+                var pharmacistId = await _context.Pharmacies
+                    .Where(p => p.PharmacyId == product.PharmacyId.Value)
+                    .Select(p => p.PharmacistId)
+                    .FirstOrDefaultAsync();
+
+                if (pharmacistId.HasValue)
+                {
+                    await NotificationService.NotifyUsersAsync(
+                        _context,
+                        new[] { pharmacistId.Value },
+                        "طلب جديد على منتج في صيدليتك",
+                        $"طلب المستفيد {model.Quantity} من '{product.ProductName}'. راجع الطلبات وحدد موعد الاستلام.",
+                        "/Request/PharmacyRequests");
+                }
+            }
+
+            await NotificationService.NotifyUsersAsync(
+                _context,
+                new[] { product.DonorId },
+                "تم طلب تبرعك",
+                $"طلب أحد المستفيدين {model.Quantity} من تبرعك '{product.ProductName}'. سيُبلَّغ المتبرع عند التسليم.",
+                "/Donation");
+
+            await _context.SaveChangesAsync();
 
             TempData["Success"] = "تم إرسال طلبك بنجاح.";
             return RedirectToAction(nameof(MyRequests));

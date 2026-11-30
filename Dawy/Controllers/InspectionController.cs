@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Dawi.Data;
 using Dawi.Models;
+using Dawi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -35,6 +36,9 @@ namespace Dawi.Controllers
             {
                 var myPharmacyIds = await GetMyPharmacyIdsAsync();
                 query = query.Where(p => p.PharmacyId.HasValue && myPharmacyIds.Contains(p.PharmacyId.Value));
+
+                // التبرعات لا تصل للصيدلي إلا بعد مراجعة الإدارة لها
+                query = query.Where(p => p.Status != ProductStatus.AdminPending);
             }
 
             var allScopedProducts = await query
@@ -128,6 +132,14 @@ namespace Dawi.Controllers
                 $"شكراً لك! تم فحص وقبول تبرعك '{product.ProductName}' في الصيدلية وهو متاح الآن للمستفيدين.",
                 "/Donation");
 
+            // أول إشعار للمستفيدين لحظة توفر الدواء في الصيدلية
+            await NotificationService.NotifyRoleAsync(
+                _context,
+                Roles.Beneficiary,
+                "دواء متوفر الآن",
+                $"أصبح '{product.ProductName}' متوفراً في صيدلية {product.Pharmacy?.PharmacyName ?? ""} بكمية {product.Quantity}. بادر بطلبه قبل نفاد الكمية.",
+                $"/Category/Details/{product.ProductId}");
+
             await _context.SaveChangesAsync();
 
             TempData["SuccessMessage"] = "تم فحص الدواء واعتماده بنجاح في الكتالوج.";
@@ -196,6 +208,9 @@ namespace Dawi.Controllers
         {
             if (User.IsInRole(Roles.Admin))
                 return true;
+
+            if (product.Status == ProductStatus.AdminPending)
+                return false;
 
             if (!User.IsInRole(Roles.Pharmacist) || !product.PharmacyId.HasValue)
                 return false;

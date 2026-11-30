@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Dawi.Data;
 using Dawi.Models;
+using Dawi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -69,6 +70,22 @@ namespace Dawi.Controllers
 
             if (updated > 0)
             {
+                var paidRequest = await _context.Requests
+                    .AsNoTracking()
+                    .Include(r => r.Product)
+                    .FirstOrDefaultAsync(r => r.RequestId == id);
+
+                if (paidRequest != null)
+                {
+                    await NotificationService.NotifyUsersAsync(
+                        _context,
+                        new[] { paidRequest.Product.DonorId },
+                        "تم دفع رسوم استلام تبرعك",
+                        $"سُجِّل دفع رسوم استلام '{paidRequest.Product.ProductName}' من المستفيد.",
+                        "/Donation");
+                    await _context.SaveChangesAsync();
+                }
+
                 TempData["SuccessMessage"] = "Payment recorded successfully.";
                 return RedirectToAction(nameof(Index));
             }

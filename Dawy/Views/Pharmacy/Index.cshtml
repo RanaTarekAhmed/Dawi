@@ -18,14 +18,14 @@
         }
     </div>
 
-    <div class="card shadow-sm border-0 mb-4 bg-light">
+    <div class="card dawy-highlight-card shadow-sm border-0 mb-4">
         <div class="card-body">
             <form method="get" asp-action="Index" class="row g-3">
                 <div class="col-md-6">
-                    <input type="text" name="search" value="@currentSearch" class="form-control" placeholder="ابحث باسم الصيدلية أو العنوان..." />
+                    <input type="text" name="search" value="@currentSearch" class="form-control dawy-search-box" placeholder="ابحث باسم الصيدلية أو العنوان..." />
                 </div>
                 <div class="col-md-4">
-                    <select name="city" class="form-select">
+                    <select name="city" class="form-select dawy-search-box">
                         <option value="الكل">كل المدن</option>
                         @foreach (var c in cities)
                         {
@@ -34,7 +34,7 @@
                     </select>
                 </div>
                 <div class="col-md-2 d-grid">
-                    <button type="submit" class="btn btn-primary">تصفية</button>
+                    <button type="submit" class="btn btn-teal">تصفية</button>
                 </div>
             </form>
         </div>

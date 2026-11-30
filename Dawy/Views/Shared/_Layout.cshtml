@@ -4,6 +4,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - داوي</title>
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('dawy-theme');
+                var theme = saved === 'dark' || saved === 'light'
+                    ? saved
+                    : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+                document.documentElement.setAttribute('data-bs-theme', theme);
+            } catch (e) { }
+        })();
+    </script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
@@ -11,14 +22,41 @@
             :root {
                 --dawy-teal: #0f766e;
                 --dawy-teal-dark: #0b4f4a;
+                --dawy-teal-solid: #0f766e;
+                --dawy-teal-solid-hover: #0b4f4a;
                 --dawy-teal-light: #e6f4f1;
                 --dawy-sidebar: #11423f;
+                --dawy-bg: #f8fafc;
+                --dawy-surface: #ffffff;
+                --dawy-surface-alt: #f4fbf9;
+                --dawy-border: #eef2f6;
+                --dawy-text: #1e293b;
+                --dawy-muted: #6b7c8f;
+                --dawy-shadow: 0 4px 15px rgba(15, 118, 110, 0.04);
+            }
+
+            [data-bs-theme="dark"] {
+                color-scheme: dark;
+                --dawy-teal: #5eead4;
+                --dawy-teal-dark: #99f6e4;
+                --dawy-teal-solid: #0d9488;
+                --dawy-teal-solid-hover: #0b7c72;
+                --dawy-teal-light: #123a36;
+                --dawy-sidebar: #0a2a28;
+                --dawy-bg: #0d1718;
+                --dawy-surface: #142322;
+                --dawy-surface-alt: #102b29;
+                --dawy-border: #24423f;
+                --dawy-text: #e3f1ee;
+                --dawy-muted: #9ab3b0;
+                --dawy-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
             }
 
             body {
                 font-family: 'Cairo', sans-serif;
-                background-color: #f8fafc;
-                color: #1e293b;
+                background-color: var(--dawy-bg);
+                color: var(--dawy-text);
+                transition: background-color 0.25s ease, color 0.25s ease;
             }
 
             .text-teal {
@@ -34,7 +72,7 @@
             }
 
             .btn-teal {
-                background-color: var(--dawy-teal);
+                background-color: var(--dawy-teal-solid);
                 color: #fff;
                 border-radius: 8px;
                 font-weight: 600;
@@ -43,7 +81,7 @@
             }
 
                 .btn-teal:hover {
-                    background-color: var(--dawy-teal-dark);
+                    background-color: var(--dawy-teal-solid-hover);
                     color: #fff;
                 }
 
@@ -56,14 +94,40 @@
             }
 
                 .btn-outline-teal:hover {
-                    background-color: var(--dawy-teal);
+                    background-color: var(--dawy-teal-solid);
+                    border-color: var(--dawy-teal-solid);
                     color: #fff;
                 }
 
             .dawy-navbar {
-                background: #ffffff;
-                box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+                background: var(--dawy-surface);
+                box-shadow: 0 2px 12px rgba(0,0,0,0.06);
                 padding: 12px 0;
+            }
+
+                .dawy-navbar .nav-link {
+                    color: var(--dawy-teal);
+                    transition: color 0.2s ease;
+                }
+
+                    .dawy-navbar .nav-link:hover,
+                    .dawy-navbar .nav-link.active {
+                        color: var(--dawy-teal-dark);
+                    }
+
+                .dawy-navbar .btn-light {
+                    background-color: var(--dawy-surface-alt);
+                    border-color: var(--dawy-border);
+                    color: var(--dawy-teal);
+                }
+
+                .dawy-navbar .navbar-toggler {
+                    border-color: var(--dawy-border);
+                    color: var(--dawy-teal);
+                }
+
+            [data-bs-theme="dark"] .navbar-toggler-icon {
+                filter: invert(1);
             }
 
             .brand-logo {
@@ -76,7 +140,7 @@
             .brand-heart {
                 width: 38px;
                 height: 38px;
-                background-color: var(--dawy-teal);
+                background-color: var(--dawy-teal-solid);
                 color: white;
                 border-radius: 50%;
                 display: flex;
@@ -86,10 +150,14 @@
             }
 
             .dawy-card {
-                background: #fff;
+                background: var(--dawy-surface);
                 border-radius: 14px;
-                border: 1px solid #eef2f6;
-                box-shadow: 0 4px 15px rgba(0,0,0,0.02);
+                border: 1px solid var(--dawy-border);
+                box-shadow: var(--dawy-shadow);
+            }
+
+            .dawy-highlight-card {
+                background: linear-gradient(90deg, var(--dawy-teal-light) 0%, var(--dawy-surface) 100%);
             }
 
             .dawy-sidebar {
@@ -139,6 +207,91 @@
                 border-radius: 20px;
                 font-weight: 600;
             }
+
+            .theme-toggle {
+                width: 36px;
+                height: 36px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                border: 1px solid var(--dawy-border);
+                border-radius: 50%;
+                background-color: var(--dawy-surface-alt);
+                color: var(--dawy-teal);
+                transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+            }
+
+                .theme-toggle:hover {
+                    background-color: var(--dawy-teal-light);
+                    color: var(--dawy-teal);
+                    transform: rotate(-10deg);
+                }
+
+                .theme-toggle i {
+                    font-size: 1rem;
+                }
+
+            [data-bs-theme="dark"] .bg-white,
+            [data-bs-theme="dark"] .input-group-text.bg-white,
+            [data-bs-theme="dark"] .card-header.bg-white,
+            [data-bs-theme="dark"] .card-footer.bg-white {
+                background-color: var(--dawy-surface) !important;
+                color: var(--dawy-text) !important;
+            }
+
+            [data-bs-theme="dark"] .badge-approved {
+                background-color: rgba(16, 185, 129, 0.16);
+                color: #6ee7b7;
+            }
+
+            [data-bs-theme="dark"] .badge-pending {
+                background-color: rgba(245, 158, 11, 0.16);
+                color: #fcd34d;
+            }
+
+            [data-bs-theme="dark"] .badge-rejected {
+                background-color: rgba(239, 68, 68, 0.16);
+                color: #fca5a5;
+            }
+
+            [data-bs-theme="dark"] .form-control,
+            [data-bs-theme="dark"] .form-select,
+            [data-bs-theme="dark"] .form-control.bg-light,
+            [data-bs-theme="dark"] .form-select.bg-light {
+                background-color: var(--dawy-surface);
+                color: var(--dawy-text);
+                border-color: var(--dawy-border);
+            }
+
+            [data-bs-theme="dark"] .form-control::placeholder,
+            [data-bs-theme="dark"] .form-select::placeholder {
+                color: var(--dawy-muted);
+            }
+
+            [data-bs-theme="dark"] .form-control:focus,
+            [data-bs-theme="dark"] .form-select:focus {
+                background-color: var(--dawy-surface);
+                color: var(--dawy-text);
+                border-color: var(--dawy-teal);
+                box-shadow: 0 0 0 0.25rem rgba(94, 234, 212, 0.14);
+            }
+
+            .dawy-search-box {
+                background-color: var(--dawy-teal-light) !important;
+                border: 1.5px solid var(--dawy-teal) !important;
+                color: var(--dawy-text) !important;
+                border-radius: 10px;
+                transition: box-shadow 0.2s ease, border-color 0.2s ease;
+            }
+
+                .dawy-search-box::placeholder {
+                    color: var(--dawy-muted);
+                }
+
+                .dawy-search-box:focus {
+                    border-color: var(--dawy-teal) !important;
+                    box-shadow: 0 0 0 0.25rem rgba(94, 234, 212, 0.25) !important;
+                }
     </style>
 </head>
 <body>
@@ -152,7 +305,6 @@
                         <small class="text-muted" style="font-size: 0.7rem;">معاً .. لصحة أفضل</small>
                     </div>
                 </a>
-
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#dawyNav">
                     <span class="navbar-toggler-icon"></span>
                 </button>
@@ -160,45 +312,44 @@
                 <div class="collapse navbar-collapse justify-content-between" id="dawyNav">
                     <ul class="navbar-nav mx-auto gap-2">
                         <li class="nav-item">
-                            <a class="nav-link fw-bold text-teal" asp-controller="Home" asp-action="Index">الرئيسية</a>
+                            <a class="nav-link fw-bold" asp-controller="Home" asp-action="Index">الرئيسية</a>
                         </li>
 
                         @if (User.IsInRole(Dawi.Models.Roles.Beneficiary))
                         {
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Category" asp-action="Index">المنتجات</a></li>
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Request" asp-action="MyRequests">طلباتي</a></li>
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Payment" asp-action="Index">المدفوعات</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Category" asp-action="Index">المنتجات</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Request" asp-action="MyRequests">طلباتي</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Payment" asp-action="Index">المدفوعات</a></li>
                         }
                         @if (User.IsInRole(Dawi.Models.Roles.Donor))
                         {
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Donation" asp-action="Create">إضافة تبرع</a></li>
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Donation" asp-action="Index">لوحة المتبرع</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Donation" asp-action="Create">إضافة تبرع</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Donation" asp-action="Index">لوحة المتبرع</a></li>
                         }
                         @if (User.IsInRole(Dawi.Models.Roles.Pharmacist))
                         {
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Pharmacy" asp-action="MyPharmacies">صيدلياتي</a></li>
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Inspection" asp-action="Index">فحص التبرعات</a></li>
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Request" asp-action="PharmacyRequests">طلبات المستفيدين</a></li>
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Collection" asp-action="Index">مواعيد الاستلام</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Pharmacy" asp-action="MyPharmacies">صيدلياتي</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Inspection" asp-action="Index">فحص التبرعات</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Request" asp-action="PharmacyRequests">طلبات المستفيدين</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Collection" asp-action="Index">مواعيد الاستلام</a></li>
                         }
                         @if (User.IsInRole(Dawi.Models.Roles.Admin))
                         {
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Admin" asp-action="Index">لوحة الإدارة</a></li>
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Collection" asp-action="Index">الاستلام</a></li>
-                            <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Audit" asp-action="Index">سجل العمليات</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Admin" asp-action="Index">لوحة الإدارة</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Collection" asp-action="Index">الاستلام</a></li>
+                            <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Audit" asp-action="Index">سجل العمليات</a></li>
                         }
-                        <li class="nav-item"><a class="nav-link fw-semibold text-dark" asp-controller="Pharmacy" asp-action="Index">الصيدليات</a></li>
+                        <li class="nav-item"><a class="nav-link fw-semibold" asp-controller="Pharmacy" asp-action="Index">الصيدليات</a></li>
                     </ul>
 
                     <div class="d-flex align-items-center gap-2">
                         @if (User.Identity?.IsAuthenticated == true)
                         {
-                            <a asp-controller="Notification" asp-action="Index" class="btn btn-light btn-sm text-teal" title="الإشعارات">
-                                <i class="bi bi-bell-fill"></i>
-                            </a>
+                            @await Html.PartialAsync("NotificationBell")
                             <a asp-controller="Profile" asp-action="Index" class="btn btn-light btn-sm text-teal" title="الملف الشخصي">
                                 <i class="bi bi-person-circle"></i>
                             </a>
+                            @await Html.PartialAsync("_ThemeToggle")
                             <span class="fw-bold text-teal me-2">@User.Identity.Name</span>
                             <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
                                 @Html.AntiForgeryToken()
@@ -207,6 +358,7 @@
                         }
                         else
                         {
+                            @await Html.PartialAsync("_ThemeToggle")
                             <a asp-controller="Account" asp-action="Login" class="btn btn-outline-teal btn-sm px-3">تسجيل الدخول</a>
                             <a asp-controller="Account" asp-action="Register" class="btn btn-teal btn-sm px-3">إنشاء حساب</a>
                         }
@@ -224,6 +376,33 @@
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        (function () {
+            var button = document.getElementById('themeToggle');
+            if (!button) return;
+
+            var darkIcon = button.querySelector('.theme-icon-dark');
+            var lightIcon = button.querySelector('.theme-icon-light');
+
+            function applyTheme(theme) {
+                var isDark = theme === 'dark';
+                document.documentElement.setAttribute('data-bs-theme', theme);
+                button.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+                button.setAttribute('aria-label', isDark ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن');
+                button.title = isDark ? 'الوضع الفاتح' : 'الوضع الداكن';
+                darkIcon.classList.toggle('d-none', isDark);
+                lightIcon.classList.toggle('d-none', !isDark);
+            }
+
+            applyTheme(document.documentElement.getAttribute('data-bs-theme') || 'light');
+
+            button.addEventListener('click', function () {
+                var next = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+                applyTheme(next);
+                try { localStorage.setItem('dawy-theme', next); } catch (e) { }
+            });
+        })();
+    </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
