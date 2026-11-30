@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Dawi.Data;
 using Dawi.Models;
+using Dawi.Services;
 using Dawi.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -119,6 +120,21 @@ namespace Dawi.Controllers
                     CreatedAt = DateTime.UtcNow
                 });
             }
+            var pharmacistId = await _context.Pharmacies
+                .Where(p => p.PharmacyId == model.PharmacyId)
+                .Select(p => p.PharmacistId)
+                .FirstOrDefaultAsync();
+
+            if (pharmacistId.HasValue)
+            {
+                await NotificationService.NotifyUsersAsync(
+                    _context,
+                    new[] { pharmacistId.Value },
+                    "تبرع جديد موجّه لصيدليتك",
+                    $"تبرع '{product.ProductName}' بانتظار المراجعة الإدارية قبل إحالته إليك للفحص.",
+                    "/Inspection");
+            }
+
             await _context.SaveChangesAsync();
 
             return RedirectToAction(nameof(MyDonations));
@@ -165,9 +181,26 @@ namespace Dawi.Controllers
                 return NotFound();
 
             if (product.ExpiryDate < DateOnly.FromDateTime(DateTime.Today))
+            {
                 product.Status = ProductStatus.Rejected;
+                product.RejectionReason = "الدواء منتهي الصلاحية.";
+                await NotificationService.NotifyUsersAsync(
+                    _context,
+                    new[] { product.DonorId },
+                    "تم رفض تبرعك بعد الفحص",
+                    $"نعتذر، تم رفض تبرعك '{product.ProductName}' لانتهاء تاريخ الصلاحية.",
+                    "/Donation");
+            }
             else
+            {
                 product.Status = ProductStatus.Approved;
+                await NotificationService.NotifyRoleAsync(
+                    _context,
+                    Roles.Beneficiary,
+                    "دواء متوفر الآن",
+                    $"أصبح '{product.ProductName}' متوفراً في صيدلية {product.Pharmacy?.PharmacyName ?? ""}. بادر بطلبه قبل نفاد الكمية.",
+                    $"/Category/Details/{product.ProductId}");
+            }
 
             await _context.SaveChangesAsync();
             return RedirectToAction(nameof(Incoming));
@@ -192,9 +225,18 @@ namespace Dawi.Controllers
             if (product == null)
                 return NotFound();
 
+            await NotificationService.NotifyUsersAsync(
+                _context,
+                new[] { product.DonorId },
+                "تم رفض تبرعك بعد الفحص",
+                $"نعتذر، لم يتم قبول تبرعك '{product.ProductName}'."
+                    + (reason != null ? $" السبب: {reason}" : string.Empty),
+                "/Donation");
+
             if (!await SetPendingStatusAsync(id, ProductStatus.Rejected, reason))
                 TempData["Error"] = "This donation was already processed.";
 
+            await _context.SaveChangesAsync();
             return RedirectToAction(nameof(Incoming));
         }
 
@@ -219,11 +261,13 @@ namespace Dawi.Controllers
         {
             var pharmacyIds = await GetMyPharmacyIdsAsync();
 
-            return await _context.Products.FirstOrDefaultAsync(p =>
-                p.ProductId == id
-                && p.Status == ProductStatus.Pending
-                && p.PharmacyId.HasValue
-                && pharmacyIds.Contains(p.PharmacyId.Value));
+            return await _context.Products
+                .Include(p => p.Pharmacy)
+                .FirstOrDefaultAsync(p =>
+                    p.ProductId == id
+                    && p.Status == ProductStatus.Pending
+                    && p.PharmacyId.HasValue
+                    && pharmacyIds.Contains(p.PharmacyId.Value));
         }
 
         private async Task<bool> SetPendingStatusAsync(int id, string status, string? reason)

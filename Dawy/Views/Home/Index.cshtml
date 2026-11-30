@@ -96,6 +96,38 @@
         color: #14b8a6;
         letter-spacing: 3px;
     }
+
+    [data-bs-theme="dark"] .dawy-hero-wrapper {
+        background: linear-gradient(110deg, #0a2725 0%, #103633 50%, #0d302d 100%);
+    }
+
+    [data-bs-theme="dark"] .dawy-hero-wave {
+        background: rgba(94, 234, 212, 0.08);
+    }
+
+    [data-bs-theme="dark"] .dawy-features-bar {
+        background: var(--dawy-surface);
+        border-color: var(--dawy-border);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    }
+
+    [data-bs-theme="dark"] .dawy-feature-col:not(:last-child)::after {
+        background-color: var(--dawy-border);
+    }
+
+    [data-bs-theme="dark"] .dawy-feature-icon {
+        border-color: #2b5c56;
+        background-color: #12312e;
+        color: #7dd3c0;
+    }
+
+    [data-bs-theme="dark"] .dawy-hero-title {
+        color: #e6f4f1;
+    }
+
+    [data-bs-theme="dark"] .dawy-dots {
+        color: #5eead4;
+    }
 </style>
 
 <!-- البانر الرئيسي (Hero Section) -->
@@ -119,8 +151,8 @@
                     ابدأ التبرع الآن
                 </a>
                 <a asp-controller="Category" asp-action="Index"
-                   class="btn btn-lg px-4 py-2 bg-white border"
-                   style="border-radius: 10px; color: #1e293b; border-color: #cbd5e1 !important; font-weight: 600;">
+                   class="btn btn-outline-teal btn-lg px-4 py-2"
+                   style="border-radius: 10px; font-weight: 600;">
                     معرفة المزيد
                 </a>
             </div>

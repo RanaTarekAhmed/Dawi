@@ -27,7 +27,8 @@ namespace Dawi.Controllers
             ViewBag.RejectedProducts = await _context.Products.CountAsync(p => p.Status == ProductStatus.Rejected);
 
             ViewBag.TotalRequests = await _context.Requests.CountAsync();
-            ViewBag.UnreadNotifications = await _context.Notifications.CountAsync(n => !n.IsRead);
+            ViewBag.UnreadNotifications = await _context.Notifications
+                .CountAsync(n => n.UserId == CurrentUserId && !n.IsRead);
 
             return View();
         }

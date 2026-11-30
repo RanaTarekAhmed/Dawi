@@ -30,6 +30,27 @@ namespace Dawi.Controllers
         [HttpGet]
         public Task<int> UnreadCount() => _context.Notifications.CountAsync(n => n.UserId == CurrentUserId && !n.IsRead);
 
+        [HttpGet]
+        public async Task<IActionResult> Latest()
+        {
+            var items = await _context.Notifications
+                .AsNoTracking()
+                .Where(n => n.UserId == CurrentUserId)
+                .OrderByDescending(n => n.CreatedAt)
+                .Take(6)
+                .ToListAsync();
+
+            return Json(items.Select(n => new
+            {
+                id = n.NotificationId,
+                title = n.Title,
+                message = n.Message,
+                link = n.Link,
+                isRead = n.IsRead,
+                date = n.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")
+            }));
+        }
+
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> MarkAsRead(int id)

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Dawi.Data;
 using Dawi.Models;
+using Dawi.Services;
 using Dawi.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -177,6 +178,16 @@ namespace Dawi.Controllers
                 "تبرع جديد ينتظر المراجعة الإدارية",
                 $"تم التبرع بـ '{product.ProductName}' (الكمية: {product.Quantity}) لصالح صيدلية {pharmacy!.PharmacyName}. يرجى المراجعة قبل إحالته للصيدلي.",
                 "/Admin/Products");
+
+            if (pharmacy.PharmacistId.HasValue)
+            {
+                await NotificationService.NotifyUsersAsync(
+                    _context,
+                    new[] { pharmacy.PharmacistId.Value },
+                    "تبرع جديد موجّه لصيدليتك",
+                    $"تبرع '{product.ProductName}' (الكمية: {product.Quantity}) بانتظار المراجعة الإدارية قبل إحالته إليك للفحص.",
+                    "/Inspection");
+            }
 
             await _context.SaveChangesAsync();
 

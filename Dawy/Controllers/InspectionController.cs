@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Dawi.Data;
 using Dawi.Models;
+using Dawi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -130,6 +131,14 @@ namespace Dawi.Controllers
                 "تم قبول تبرعك",
                 $"شكراً لك! تم فحص وقبول تبرعك '{product.ProductName}' في الصيدلية وهو متاح الآن للمستفيدين.",
                 "/Donation");
+
+            // أول إشعار للمستفيدين لحظة توفر الدواء في الصيدلية
+            await NotificationService.NotifyRoleAsync(
+                _context,
+                Roles.Beneficiary,
+                "دواء متوفر الآن",
+                $"أصبح '{product.ProductName}' متوفراً في صيدلية {product.Pharmacy?.PharmacyName ?? ""} بكمية {product.Quantity}. بادر بطلبه قبل نفاد الكمية.",
+                $"/Category/Details/{product.ProductId}");
 
             await _context.SaveChangesAsync();
 
