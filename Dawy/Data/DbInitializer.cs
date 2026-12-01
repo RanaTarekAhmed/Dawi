@@ -97,7 +97,8 @@ namespace Dawi.Data
                 NationalId = nationalId,
                 Role = role,
                 CreatedAt = DateTime.UtcNow,
-                IsActive = true
+                IsActive = true,
+                EmailConfirmed = true
             };
 
             user.PasswordHash = passwordHasher.HashPassword(user, password);

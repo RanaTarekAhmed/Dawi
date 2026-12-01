@@ -1,0 +1,120 @@
+@model Dawi.ViewModels.VerifyOtpViewModel
+@{
+    ViewData["Title"] = "تفعيل البريد الإلكتروني";
+    var hasLink = string.IsNullOrEmpty(Model.Error) && !string.IsNullOrWhiteSpace(Model.Token);
+    var devOtp = ViewBag.DevOtp as string;
+    var otpError = ViewBag.OtpError as string;
+    var otpInfo = ViewBag.OtpInfo as string;
+}
+
+<div class="row justify-content-center align-items-center py-4">
+    <div class="col-12 col-md-8 col-lg-6">
+        <div class="dawy-card p-4 p-md-5 text-center">
+            <div class="dawy-support-icon mx-auto mb-3" style="background:#ccfbf1;color:#0f766e;">
+                <i class="bi bi-envelope-check"></i>
+            </div>
+
+            <h1 class="h4 fw-bold text-teal mb-2">تحقق من بريدك الإلكتروني</h1>
+
+            @if (!hasLink)
+            {
+                <p class="text-muted small mb-4">@Model.Error</p>
+                <a asp-action="Login" class="btn btn-teal px-4">العودة لتسجيل الدخول</a>
+            }
+            else
+            {
+                <p class="text-muted small mb-4">
+                    أرسلنا كودًا مكوّنًا من 6 أرقام إلى
+                    <strong class="text-teal" dir="ltr">@Model.MaskedEmail</strong>.
+                    أدخل الكود لتفعيل حسابك.
+                </p>
+
+                @if (!string.IsNullOrWhiteSpace(devOtp))
+                {
+                    <div class="alert alert-warning small text-start">
+                        <div class="fw-bold mb-1"><i class="bi bi-tools ms-1"></i>وضع التطوير — لم يتم إعداد SMTP</div>
+                        <div>لم تُرسل رسالة بريد فعلية. كود التحقق الحالي:</div>
+                        <div class="fs-4 fw-bold text-center mt-2" dir="ltr" style="letter-spacing: .4rem;">@devOtp</div>
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(otpError))
+                {
+                    <div class="alert alert-danger small text-start">@otpError</div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(otpInfo))
+                {
+                    <div class="alert alert-success small text-start">@otpInfo</div>
+                }
+
+                @if (!ViewData.ModelState.IsValid)
+                {
+                    <div class="alert alert-danger small text-start">
+                        <div asp-validation-summary="ModelOnly"></div>
+                        <span asp-validation-for="Code"></span>
+                    </div>
+                }
+
+                <form asp-action="VerifyOtp" method="post" novalidate class="text-start">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" asp-for="Token" />
+
+                    <label asp-for="Code" class="form-label small fw-semibold text-secondary"></label>
+                    <input asp-for="Code"
+                           class="form-control form-control-lg text-center fw-bold"
+                           inputmode="numeric"
+                           autocomplete="one-time-code"
+                           maxlength="6"
+                           placeholder="000000"
+                           dir="ltr"
+                           style="letter-spacing: .55rem; font-size: 1.6rem;" />
+                    <span asp-validation-for="Code" class="text-danger small"></span>
+
+                    <button type="submit" class="btn btn-teal w-100 py-2 fw-bold mt-4">
+                        <i class="bi bi-shield-check ms-1"></i>تأكيد الحساب
+                    </button>
+                </form>
+
+                <div class="mt-4 pt-3 border-top" style="border-color: var(--dawy-border) !important;">
+                    <div class="text-muted small mb-2">لم يصلك الكود؟</div>
+                    <form asp-action="ResendOtp" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="token" value="@Model.Token" />
+                        <button type="submit" class="btn btn-link text-teal small fw-bold p-0" id="resendBtn">
+                            <i class="bi bi-arrow-clockwise ms-1"></i>إعادة إرسال الكود
+                        </button>
+                    </form>
+                    <div class="text-muted" style="font-size: .72rem;">يمكنك طلب كود جديد بعد 60 ثانية من آخر إرسال.</div>
+                </div>
+
+                <div class="mt-3">
+                    <a asp-action="Login" class="small text-muted text-decoration-none">العودة لتسجيل الدخول</a>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            var input = document.getElementById('Code');
+            if (input) {
+                input.addEventListener('input', function () {
+                    this.value = this.value.replace(/\D/g, '').slice(0, 6);
+                });
+                input.focus();
+            }
+
+            var resendBtn = document.getElementById('resendBtn');
+            if (resendBtn) {
+                resendBtn.closest('form').addEventListener('submit', function () {
+                    resendBtn.disabled = true;
+                    resendBtn.innerHTML = 'جارٍ الإرسال...';
+                });
+            }
+        })();
+    </script>
+}

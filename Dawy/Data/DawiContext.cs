@@ -16,6 +16,9 @@ namespace Dawi.Data
         public DbSet<Pharmacy> Pharmacies { get; set; }
         public DbSet<Notification> Notifications { get; set; }
         public DbSet<AuditLog> AuditLogs { get; set; }
+        public DbSet<Complaint> Complaints { get; set; }
+        public DbSet<Suggestion> Suggestions { get; set; }
+        public DbSet<OtpCode> OtpCodes { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -35,8 +38,32 @@ namespace Dawi.Data
                 entity.Property(u => u.IsActive).IsRequired();
                 entity.Property(u => u.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
 
+                entity.Property(u => u.EmailConfirmed).HasDefaultValue(false);
+                entity.Property(u => u.EmailVerificationToken).HasMaxLength(64);
+                entity.Property(u => u.GoogleId).HasMaxLength(200);
+
                 entity.HasIndex(u => u.Email).IsUnique();
                 entity.HasIndex(u => u.NationalId).IsUnique();
+                entity.HasIndex(u => u.EmailVerificationToken);
+                entity.HasIndex(u => u.GoogleId).IsUnique().HasFilter("[GoogleId] IS NOT NULL");
+            });
+
+            modelBuilder.Entity<OtpCode>(entity =>
+            {
+                entity.HasKey(o => o.OtpCodeId);
+
+                entity.Property(o => o.Purpose).IsRequired().HasMaxLength(50);
+                entity.Property(o => o.Destination).IsRequired().HasMaxLength(200);
+                entity.Property(o => o.CodeHash).IsRequired().HasMaxLength(128);
+                entity.Property(o => o.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+
+                entity.HasOne(o => o.User)
+                    .WithMany(u => u.OtpCodes)
+                    .HasForeignKey(o => o.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasIndex(o => new { o.UserId, o.Purpose, o.ConsumedAt });
+                entity.HasIndex(o => o.ExpiresAt);
             });
 
             modelBuilder.Entity<Notification>(entity =>
@@ -61,6 +88,50 @@ namespace Dawi.Data
                 entity.HasOne(a => a.User).WithMany(u => u.AuditLogs)
                     .HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.SetNull);
                 entity.HasIndex(a => a.CreatedAt);
+            });
+
+            // ---------- Support: Complaints ----------
+            modelBuilder.Entity<Complaint>(entity =>
+            {
+                entity.HasKey(c => c.ComplaintId);
+
+                entity.Property(c => c.ReferenceNumber).IsRequired().HasMaxLength(40);
+                entity.Property(c => c.AccessToken).IsRequired().HasMaxLength(64);
+                entity.Property(c => c.Name).IsRequired().HasMaxLength(150);
+                entity.Property(c => c.Email).IsRequired().HasMaxLength(200);
+                entity.Property(c => c.PhoneNumber).HasMaxLength(20);
+                entity.Property(c => c.Type).IsRequired().HasMaxLength(100);
+                entity.Property(c => c.Details).IsRequired().HasMaxLength(4000);
+                entity.Property(c => c.AttachmentUrl).HasMaxLength(500);
+                entity.Property(c => c.Status).IsRequired().HasMaxLength(30);
+                entity.Property(c => c.AdminReply).HasMaxLength(4000);
+                entity.Property(c => c.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(c => c.UpdatedAt).HasDefaultValueSql("GETUTCDATE()");
+
+                entity.HasIndex(c => c.ReferenceNumber).IsUnique();
+                entity.HasIndex(c => new { c.Status, c.CreatedAt });
+                entity.HasIndex(c => c.Email);
+
+                entity.HasOne(c => c.User).WithMany(u => u.Complaints)
+                    .HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.SetNull);
+            });
+
+            // ---------- Support: Suggestions ----------
+            modelBuilder.Entity<Suggestion>(entity =>
+            {
+                entity.HasKey(s => s.SuggestionId);
+
+                entity.Property(s => s.AccessToken).IsRequired().HasMaxLength(64);
+                entity.Property(s => s.Name).IsRequired().HasMaxLength(150);
+                entity.Property(s => s.Email).IsRequired().HasMaxLength(200);
+                entity.Property(s => s.Type).IsRequired().HasMaxLength(100);
+                entity.Property(s => s.Details).IsRequired().HasMaxLength(4000);
+                entity.Property(s => s.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+                entity.HasIndex(s => s.CreatedAt);
+                entity.HasIndex(s => s.Email);
+
+                entity.HasOne(s => s.User).WithMany(u => u.Suggestions)
+                    .HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.SetNull);
             });
 
             // ---------- Pharmacy ----------

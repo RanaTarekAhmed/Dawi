@@ -1,0 +1,142 @@
+@model Dawi.Models.Complaint
+@{
+    ViewData["Title"] = "تفاصيل الشكوى";
+    var statuses = ViewBag.Statuses as string[] ?? Dawi.Models.ComplaintStatus.All;
+}
+
+<div class="row g-4">
+    <div class="col-lg-3">@await Html.PartialAsync("_AdminSidebar")</div>
+    <div class="col-lg-9">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div>
+                <h2 class="text-teal fw-bold mb-1">تفاصيل الشكوى</h2>
+                <div class="text-muted small">الرقم المرجعي: <span dir="ltr" style="unicode-bidi:isolate;">@Model.ReferenceNumber</span></div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge @Dawi.Models.ComplaintStatus.BadgeClass(Model.Status)">@Dawi.Models.ComplaintStatus.Label(Model.Status)</span>
+                <a asp-action="Complaints" class="btn btn-sm btn-outline-teal">رجوع للقائمة</a>
+            </div>
+        </div>
+
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success py-2">@TempData["Success"]</div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-danger py-2">@TempData["Error"]</div>
+        }
+
+        <div class="row g-3 mb-3">
+            <div class="col-lg-7">
+                <div class="dawy-card p-4 h-100">
+                    <h6 class="fw-bold text-teal mb-3">نص الشكوى</h6>
+                    <div class="mb-3 small" style="white-space: pre-wrap;">@Model.Details</div>
+
+                    @if (!string.IsNullOrWhiteSpace(Model.AttachmentUrl))
+                    {
+                        <a href="@Model.AttachmentUrl" target="_blank" rel="noopener" class="btn btn-sm btn-outline-teal">
+                            <i class="bi bi-paperclip ms-1"></i>عرض المرفق
+                        </a>
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="dawy-card p-4 h-100">
+                    <h6 class="fw-bold text-teal mb-3">بيانات المشتكي</h6>
+                    <dl class="row small mb-0">
+                        <dt class="col-4 text-muted fw-normal">الاسم</dt>
+                        <dd class="col-8">@Model.Name</dd>
+
+                        <dt class="col-4 text-muted fw-normal">البريد</dt>
+                        <dd class="col-8" dir="ltr" style="text-align:right;">@Model.Email</dd>
+
+                        <dt class="col-4 text-muted fw-normal">الهاتف</dt>
+                        <dd class="col-8" dir="ltr" style="text-align:right;">@(string.IsNullOrWhiteSpace(Model.PhoneNumber) ? "غير مذكور" : Model.PhoneNumber)</dd>
+
+                        <dt class="col-4 text-muted fw-normal">النوع</dt>
+                        <dd class="col-8">@Model.Type</dd>
+
+                        <dt class="col-4 text-muted fw-normal">التاريخ</dt>
+                        <dd class="col-8">@Model.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</dd>
+
+                        <dt class="col-4 text-muted fw-normal">آخر تحديث</dt>
+                        <dd class="col-8">@Model.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</dd>
+
+                        <dt class="col-4 text-muted fw-normal">حساب مسجل</dt>
+                        <dd class="col-8">@(Model.UserId.HasValue ? "نعم" : "لا")</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.AdminReply))
+        {
+            <div class="dawy-card p-4 mb-3">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h6 class="fw-bold text-teal mb-0">الرد المحفوظ</h6>
+                    @if (Model.ReplyEmailSentAt.HasValue)
+                    {
+                        <span class="badge badge-approved">تم إرساله بالبريد</span>
+                    }
+                    else
+                    {
+                        <span class="badge badge-pending">لم يُرسل بالبريد بعد</span>
+                    }
+                </div>
+                <div class="small" style="white-space: pre-wrap;">@Model.AdminReply</div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+                    <span class="text-muted small">
+                        @if (Model.RepliedAt.HasValue)
+                        {
+                            <span>حُفظ الرد: @Model.RepliedAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</span>
+                        }
+                    </span>
+                    @if (!Model.ReplyEmailSentAt.HasValue)
+                    {
+                        <a asp-action="SendComplaintReply" asp-route-id="@Model.ComplaintId" class="btn btn-sm btn-teal">
+                            <i class="bi bi-envelope ms-1"></i>إرسال الرد بالبريد
+                        </a>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="dawy-card p-4">
+            <h6 class="fw-bold text-teal mb-3">تحديث الحالة والرد على المشتكي</h6>
+            <form asp-action="UpdateComplaintStatus" method="post" novalidate>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.ComplaintId" />
+
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold text-secondary" for="status">حالة الشكوى</label>
+                        <select id="status" name="status" class="form-select">
+                            @foreach (var s in statuses)
+                            {
+                                <option value="@s" selected="@(Model.Status == s)">@Dawi.Models.ComplaintStatus.Label(s)</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-7">
+                        <label class="form-label small fw-semibold text-secondary" for="reply">رد الإدارة (اختياري)</label>
+                        <textarea id="reply" name="reply" class="form-control" rows="3"
+                                  placeholder="اكتب رداً يظهر للمشتكي ويُرسل إلى بريده الإلكتروني.">@Model.AdminReply</textarea>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+                    <span class="text-muted small">
+                        <i class="bi bi-info-circle ms-1"></i>
+                        إذا كتبت رداً سيُفتح إرسال بريد تلقائي إلى المشتكي بعد الحفظ.
+                    </span>
+                    <button type="submit" class="btn btn-teal">
+                        <i class="bi bi-check2-circle ms-1"></i>حفظ التحديث
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

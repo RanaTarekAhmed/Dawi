@@ -1,0 +1,94 @@
+@model Dawi.ViewModels.SuggestionViewModel
+@{
+    ViewData["Title"] = "المقترحات";
+    var types = ViewBag.SuggestionTypes as string[] ?? Array.Empty<string>();
+}
+
+<div class="dawy-support-hero d-flex flex-wrap align-items-center gap-3 mb-4">
+    <div class="dawy-support-icon" style="background:#0ea5e9;"><i class="bi bi-lightbulb"></i></div>
+    <div class="flex-grow-1">
+        <h1 class="h3 fw-bold text-teal mb-1">اقترح فكرة</h1>
+        <p class="text-muted small mb-0">رأيك يصنع فرقاً. شاركنا فكرتك لتحسين تجربة داوي وسنراجعها بعناية.</p>
+    </div>
+    <a asp-action="Inquiries" class="btn btn-outline-teal btn-sm">
+        <i class="bi bi-question-circle ms-1"></i>لديك استفسار؟
+    </a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="dawy-card p-4">
+            <form asp-action="Suggestions" method="post" novalidate>
+                @Html.AntiForgeryToken()
+
+                @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
+                {
+                    <div class="alert alert-danger py-2 px-3 small rounded-3">
+                        <div asp-validation-summary="ModelOnly" class="m-0"></div>
+                    </div>
+                }
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="Name" class="form-label small fw-semibold text-secondary"></label>
+                        <input asp-for="Name" class="form-control" placeholder="الاسم بالكامل" />
+                        <span asp-validation-for="Name" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="Email" class="form-label small fw-semibold text-secondary"></label>
+                        <input asp-for="Email" class="form-control" placeholder="example@mail.com" dir="ltr" style="text-align: right;" />
+                        <span asp-validation-for="Email" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-12">
+                        <label asp-for="Type" class="form-label small fw-semibold text-secondary"></label>
+                        <select asp-for="Type" class="form-select">
+                            <option value="">اختر نوع المقترح</option>
+                            @foreach (var type in types)
+                            {
+                                <option value="@type" selected="@(Model.Type == type)">@type</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Type" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-12">
+                        <label asp-for="Details" class="form-label small fw-semibold text-secondary"></label>
+                        <textarea asp-for="Details" class="form-control" rows="5" placeholder="اكتب فكرتك بالتفصيل: ما المشكلة؟ وما الحل الذي تقترحه؟"></textarea>
+                        <span asp-validation-for="Details" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4">
+                    <span class="text-muted small">
+                        <i class="bi bi-envelope-paper ms-1"></i>سنرسل مقترحك إلى بريد الإدارة مباشرة.
+                    </span>
+                    <button type="submit" class="btn btn-teal px-4">
+                        <i class="bi bi-send ms-1"></i>إرسال المقترح
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="dawy-card p-4 h-100">
+            <h6 class="fw-bold text-teal mb-3">ماذا نقترح أن تكتب؟</h6>
+            <ul class="small text-muted ps-3 mb-4" style="line-height: 2;">
+                <li>صِف المشكلة أو الفرصة بوضوح.</li>
+                <li>اشرح الفائدة المتوقعة للمستخدمين.</li>
+                <li>أضف مثالاً عملياً إن أمكن.</li>
+            </ul>
+
+            <div class="alert alert-light border small mb-0" style="background: var(--dawy-surface-alt); border-color: var(--dawy-border) !important;">
+                <i class="bi bi-stars text-teal ms-1"></i>
+                كل مقترح يصلنا يُراجع يدوياً، وأفضل الأفكار تُنفَّذ وتُذكر في تحديثات المنصة.
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

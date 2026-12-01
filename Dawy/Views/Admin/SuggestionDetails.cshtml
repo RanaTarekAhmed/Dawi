@@ -1,0 +1,67 @@
+@model Dawi.Models.Suggestion
+@{
+    ViewData["Title"] = "تفاصيل المقترح";
+    var mailSubject = Uri.EscapeDataString("بخصوص مقترحك في داوي");
+}
+
+<div class="row g-4">
+    <div class="col-lg-3">@await Html.PartialAsync("_AdminSidebar")</div>
+    <div class="col-lg-9">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div>
+                <h2 class="text-teal fw-bold mb-1">تفاصيل المقترح</h2>
+                <div class="text-muted small">#@Model.SuggestionId — @Model.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge @(Model.IsReviewed ? "badge-approved" : "badge-pending")">
+                    @(Model.IsReviewed ? "مراجَع" : "جديد")
+                </span>
+                <a asp-action="Suggestions" class="btn btn-sm btn-outline-teal">رجوع للقائمة</a>
+            </div>
+        </div>
+
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success py-2">@TempData["Success"]</div>
+        }
+
+        <div class="row g-3">
+            <div class="col-lg-8">
+                <div class="dawy-card p-4 h-100">
+                    <h6 class="fw-bold text-teal mb-2">@Model.Type</h6>
+                    <div class="small" style="white-space: pre-wrap;">@Model.Details</div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="dawy-card p-4 h-100">
+                    <h6 class="fw-bold text-teal mb-3">بيانات صاحب المقترح</h6>
+                    <dl class="row small mb-3">
+                        <dt class="col-4 text-muted fw-normal">الاسم</dt>
+                        <dd class="col-8">@Model.Name</dd>
+
+                        <dt class="col-4 text-muted fw-normal">البريد</dt>
+                        <dd class="col-8" dir="ltr" style="text-align:right;">@Model.Email</dd>
+
+                        <dt class="col-4 text-muted fw-normal">حساب مسجل</dt>
+                        <dd class="col-8">@(Model.UserId.HasValue ? "نعم" : "لا")</dd>
+                    </dl>
+
+                    <div class="d-grid gap-2">
+                        <form asp-action="SetSuggestionReviewed" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.SuggestionId" />
+                            <input type="hidden" name="reviewed" value="@((!Model.IsReviewed).ToString().ToLowerInvariant())" />
+                            <button type="submit" class="btn btn-sm @(Model.IsReviewed ? "btn-outline-secondary" : "btn-teal") w-100">
+                                @(Model.IsReviewed ? "إلغاء تعليم المراجعة" : "تعليم كمقترح مراجَع")
+                            </button>
+                        </form>
+
+                        <a href="mailto:@Model.Email?subject=@mailSubject" class="btn btn-sm btn-outline-teal w-100">
+                            <i class="bi bi-envelope ms-1"></i>مراسلة صاحب المقترح
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

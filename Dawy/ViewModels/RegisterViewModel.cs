@@ -41,6 +41,9 @@ namespace Dawi.ViewModels
         [Display(Name = "Account Type")]
         public string Role { get; set; } = string.Empty;
 
+        /// <summary>معرّف Google القادم من صفحة التسجيل بحساب Google (مخفي في النموذج).</summary>
+        public string? GoogleId { get; set; }
+
         [StringLength(150)]
         [Display(Name = "Pharmacy Name")]
         public string? PharmacyName { get; set; }

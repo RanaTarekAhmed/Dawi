@@ -1,0 +1,89 @@
+@model IEnumerable<Dawi.Models.Suggestion>
+@{
+    ViewData["Title"] = "إدارة المقترحات";
+    var reviewedFilter = ViewBag.Reviewed as bool?;
+}
+
+<div class="row g-4">
+    <div class="col-lg-3">@await Html.PartialAsync("_AdminSidebar")</div>
+    <div class="col-lg-9">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <h2 class="text-teal fw-bold mb-0">إدارة المقترحات</h2>
+            <span class="text-muted small">غير المراجَع: @ViewBag.UnreviewedCount — النتائج: @Model.Count()</span>
+        </div>
+
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success py-2">@TempData["Success"]</div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-danger py-2">@TempData["Error"]</div>
+        }
+
+        <form method="get" class="dawy-card p-3 mb-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label small">بحث</label>
+                    <input class="form-control" name="search" value="@ViewBag.Search" placeholder="اسم، بريد، نوع، أو نص" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small">حالة المراجعة</label>
+                    <select class="form-select" name="reviewed">
+                        <option value="">الكل</option>
+                        <option value="false" selected="@(reviewedFilter == false)">غير مراجَع</option>
+                        <option value="true" selected="@(reviewedFilter == true)">مراجَع</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-teal w-100"><i class="bi bi-funnel ms-1"></i>تصفية</button>
+                </div>
+            </div>
+        </form>
+
+        <div class="dawy-card p-3 table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>صاحب المقترح</th>
+                        <th>النوع</th>
+                        <th>المقترح</th>
+                        <th>التاريخ</th>
+                        <th>الحالة</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">لا توجد مقترحات مطابقة.</td>
+                        </tr>
+                    }
+                    @foreach (var suggestion in Model)
+                    {
+                        <tr>
+                            <td>
+                                @suggestion.Name
+                                <small class="d-block text-muted" dir="ltr" style="text-align:right;">@suggestion.Email</small>
+                            </td>
+                            <td class="small">@suggestion.Type</td>
+                            <td class="small text-muted" style="max-width:280px;">
+                                @(suggestion.Details.Length > 90 ? suggestion.Details[..90] + "…" : suggestion.Details)
+                            </td>
+                            <td class="small text-muted">@suggestion.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                            <td>
+                                <span class="badge @(suggestion.IsReviewed ? "badge-approved" : "badge-pending")">
+                                    @(suggestion.IsReviewed ? "مراجَع" : "جديد")
+                                </span>
+                            </td>
+                            <td>
+                                <a asp-action="SuggestionDetails" asp-route-id="@suggestion.SuggestionId" class="btn btn-sm btn-outline-teal">عرض</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

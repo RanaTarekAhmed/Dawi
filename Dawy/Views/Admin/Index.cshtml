@@ -14,6 +14,8 @@
             <div class="col-md-6 col-xl-4"><div class="dawy-card p-4 h-100"><div class="text-muted">تبرعات مقبولة</div><h2 class="text-success fw-bold">@ViewBag.ApprovedProducts</h2><a asp-action="Products" asp-route-status="Approved">عرض المقبولة</a></div></div>
             <div class="col-md-6 col-xl-4"><div class="dawy-card p-4 h-100"><div class="text-muted">تبرعات مرفوضة</div><h2 class="text-danger fw-bold">@ViewBag.RejectedProducts</h2><a asp-action="Products" asp-route-status="Rejected">عرض المرفوضة</a></div></div>
             <div class="col-md-6 col-xl-4"><div class="dawy-card p-4 h-100"><div class="text-muted">إجمالي الطلبات</div><h2 class="fw-bold">@ViewBag.TotalRequests</h2></div></div>
+            <div class="col-md-6 col-xl-4"><div class="dawy-card p-4 h-100"><div class="text-muted">شكاوى مفتوحة</div><h2 class="text-danger fw-bold">@ViewBag.OpenComplaints</h2><a asp-action="Complaints">مراجعة الشكاوى</a></div></div>
+            <div class="col-md-6 col-xl-4"><div class="dawy-card p-4 h-100"><div class="text-muted">مقترحات بانتظار المراجعة</div><h2 class="text-warning fw-bold">@ViewBag.TotalSuggestions</h2><a asp-action="Suggestions" asp-route-reviewed="false">عرض المقترحات</a></div></div>
             <div class="col-md-6 col-xl-4"><div class="dawy-card p-4 h-100"><div class="text-muted">الإشعارات غير المقروءة</div><h2 class="fw-bold">@ViewBag.UnreadNotifications</h2></div></div>
         </div>
     </div>
