@@ -24,6 +24,25 @@
                 <p class="text-muted small">اختر نوع حسابك وأدخل بياناتك</p>
             </div>
 
+            @if (ViewBag.GoogleEnabled == true)
+            {
+                <a asp-action="GoogleLogin" class="btn btn-outline-secondary w-100 py-2 fw-bold mb-3">
+                    <i class="bi bi-google me-2"></i> المتابعة بحساب Google
+                </a>
+                <div class="d-flex align-items-center mb-3">
+                    <hr class="flex-grow-1 opacity-25" />
+                    <span class="text-muted small mx-3">أو أكمل البيانات يدوياً</span>
+                    <hr class="flex-grow-1 opacity-25" />
+                </div>
+            }
+
+            @if (ViewBag.GoogleSignup == true)
+            {
+                <div class="alert alert-info py-2 px-3 small rounded-3 mb-3">
+                    <i class="bi bi-check-circle me-1"></i> جلبنا اسمك وبريدك من Google. أكمل باقي البيانات لإتمام إنشاء الحساب.
+                </div>
+            }
+
             <!-- ملخص الأخطاء العامة -->
             @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
             {
@@ -37,6 +56,7 @@
 
                 <!-- اختيار نوع الحساب (الكروت كما في التصميم) -->
                 <input type="hidden" asp-for="Role" id="selectedRoleInput" value="@selectedRole" />
+                <input type="hidden" asp-for="GoogleId" />
                 <span asp-validation-for="Role" class="text-danger small d-block text-center mb-2"></span>
 
                 <div class="row g-3 mb-4 text-center">

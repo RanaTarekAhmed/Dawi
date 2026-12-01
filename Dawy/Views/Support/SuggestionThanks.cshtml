@@ -1,0 +1,200 @@
+@model Dawi.Models.Suggestion
+@{
+    ViewData["Title"] = "شكراً لك";
+    var emailJs = ViewBag.EmailJs as Dawi.Models.EmailJsOptions;
+}
+
+<style>
+    .dawy-thanks {
+        position: relative;
+        overflow: hidden;
+        min-height: 430px;
+        background: linear-gradient(160deg, var(--dawy-teal-light) 0%, var(--dawy-surface) 60%);
+    }
+
+    .dawy-thanks-icon {
+        width: 96px;
+        height: 96px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2.6rem;
+        color: #fff;
+        background: linear-gradient(135deg, #14b8a6, #0f766e);
+        box-shadow: 0 12px 30px rgba(15, 118, 110, 0.35);
+        animation: dawyPop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both, dawyBob 2.6s ease-in-out 0.7s infinite;
+        position: relative;
+        z-index: 2;
+    }
+
+    .dawy-thanks-ring {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 96px;
+        height: 96px;
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        border: 3px solid rgba(20, 184, 166, 0.5);
+        animation: dawyRing 1.8s ease-out infinite;
+    }
+
+    .dawy-thanks-emoji {
+        position: absolute;
+        font-size: 1.4rem;
+        opacity: 0.9;
+        animation: dawyFloatUp 4.5s linear infinite;
+        animation-delay: var(--delay, 0s);
+        left: var(--left, 50%);
+        bottom: -30px;
+        z-index: 1;
+        pointer-events: none;
+    }
+
+    .dawy-confetti {
+        position: absolute;
+        top: -24px;
+        left: var(--left, 50%);
+        width: 9px;
+        height: 14px;
+        border-radius: 2px;
+        background: var(--color, #14b8a6);
+        animation: dawyFall 3.4s linear infinite;
+        animation-delay: var(--delay, 0s);
+        opacity: 0.8;
+        z-index: 0;
+    }
+
+    @@keyframes dawyPop {
+        0% { transform: scale(0.2) rotate(-18deg); opacity: 0; }
+        100% { transform: scale(1) rotate(0); opacity: 1; }
+    }
+
+    @@keyframes dawyBob {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-8px); }
+    }
+
+    @@keyframes dawyRing {
+        0% { transform: translate(-50%, -50%) scale(1); opacity: 0.7; }
+        100% { transform: translate(-50%, -50%) scale(1.9); opacity: 0; }
+    }
+
+    @@keyframes dawyFloatUp {
+        0% { transform: translateY(0) rotate(0); opacity: 0; }
+        12% { opacity: 0.9; }
+        100% { transform: translateY(-420px) rotate(24deg); opacity: 0; }
+    }
+
+    @@keyframes dawyFall {
+        0% { transform: translateY(0) rotate(0); opacity: 0.9; }
+        100% { transform: translateY(440px) rotate(540deg); opacity: 0; }
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .dawy-thanks-icon,
+        .dawy-thanks-ring,
+        .dawy-thanks-emoji,
+        .dawy-confetti {
+            animation: none !important;
+        }
+    }
+</style>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="dawy-card dawy-thanks p-4 p-md-5 text-center">
+            @{
+                var emojis = new[] { "💚", "✨", "🌟", "🎉", "💊", "🙌", "💡", "🩺" };
+                var colors = new[] { "#14b8a6", "#f59e0b", "#0ea5e9", "#ec4899", "#10b981" };
+            }
+
+            @for (var i = 0; i < 14; i++)
+            {
+                var left = 4 + (i * 7) % 92;
+                var delay = (i % 7) * 0.45;
+                var duration = 2.9 + (i % 4) * 0.45;
+                <span class="dawy-confetti" aria-hidden="true"
+                      style="--left:@(left)%;--delay:@(delay)s;--color:@colors[i % colors.Length];animation-duration:@(duration)s;"></span>
+            }
+
+            @for (var i = 0; i < 9; i++)
+            {
+                var left = 6 + (i * 11) % 88;
+                var delay = (i % 5) * 0.7;
+                <span class="dawy-thanks-emoji" aria-hidden="true"
+                      style="--left:@(left)%;--delay:@(delay)s;">@emojis[i % emojis.Length]</span>
+            }
+
+            <div class="position-relative d-inline-flex align-items-center justify-content-center mb-4" style="z-index:2;">
+                <span class="dawy-thanks-ring"></span>
+                <span class="dawy-thanks-icon"><i class="bi bi-emoji-laughing"></i></span>
+            </div>
+
+            <h1 class="h3 fw-bold text-teal mb-2">شكراً لك يا @Model.Name!</h1>
+            <p class="text-muted mb-1">وصلنا مقترحك بخصوص <strong class="text-teal">@Model.Type</strong>.</p>
+            <p class="text-muted small mb-4">رأيك يساعدنا على جعل داوي أفضل للجميع.</p>
+
+            <div id="emailStatus" class="small text-muted mb-4">
+                <i class="bi bi-envelope ms-1"></i>جارٍ إرسال المقترح إلى الإدارة...
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-center gap-2">
+                <a asp-controller="Home" asp-action="Index" class="btn btn-teal px-4">
+                    <i class="bi bi-house ms-1"></i>العودة للرئيسية
+                </a>
+                <a asp-action="Suggestions" class="btn btn-outline-teal px-4">
+                    <i class="bi bi-plus-lg ms-1"></i>إرسال مقترح آخر
+                </a>
+            </div>
+        </div>
+
+        <div class="dawy-card p-4 mt-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="text-muted small">ملخص مقترحك</span>
+                <span class="text-muted small">@Model.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</span>
+            </div>
+            <p class="mb-0 small" style="white-space: pre-wrap;">@Model.Details</p>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @if (emailJs != null)
+    {
+        <partial name="_EmailJsConfig" model="emailJs" />
+    }
+
+    <script>
+        (function () {
+            var statusEl = document.getElementById('emailStatus');
+            var config = window.dawyEmailConfig || {};
+
+            var payload = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                to_email = emailJs?.AdminEmail ?? "dawiadmin@gmail.com",
+                to_name = "إدارة داوي",
+                from_name = Model.Name,
+                from_email = Model.Email,
+                reply_to = Model.Email,
+                subject = "مقترح جديد - " + Model.Type,
+                suggestion_type = Model.Type,
+                message = Model.Details,
+                page = "المقترحات"
+            }));
+
+            (async function () {
+                var sent = await window.dawySendEmail(payload, config.suggestionTemplateId);
+
+                if (!statusEl) return;
+
+                if (sent) {
+                    statusEl.innerHTML = '<i class="bi bi-check2-circle ms-1 text-success"></i>تم إرسال مقترحك إلى بريد الإدارة. شكراً لك!';
+                } else {
+                    statusEl.innerHTML = '<i class="bi bi-shield-check ms-1"></i>مقترحك محفوظ لدى الإدارة وسيظهر في لوحة المتابعة.';
+                }
+            })();
+        })();
+    </script>
+}

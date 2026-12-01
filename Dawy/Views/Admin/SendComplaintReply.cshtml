@@ -1,0 +1,123 @@
+@model Dawi.Models.Complaint
+@{
+    ViewData["Title"] = "إرسال الرد";
+    var emailJs = ViewBag.EmailJs as Dawi.Models.EmailJsOptions;
+    var alreadySent = Model.ReplyEmailSentAt.HasValue;
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success py-2">
+                <i class="bi bi-check2-circle ms-1"></i>@TempData["Success"]
+            </div>
+        }
+
+        <div class="dawy-card p-4 p-md-5 text-center">
+            @if (alreadySent)
+            {
+                <div class="dawy-support-icon mx-auto mb-3" style="background:#d1fae5;color:#065f46;">
+                    <i class="bi bi-check2-circle"></i>
+                </div>
+                <h1 class="h4 fw-bold text-teal mb-2">تم إرسال الرد مسبقاً</h1>
+                <p class="text-muted small mb-4">
+                    أُرسل الرد إلى بريد المشتكي في
+                    @Model.ReplyEmailSentAt!.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm").
+                </p>
+            }
+            else
+            {
+                <div class="dawy-support-icon mx-auto mb-3">
+                    <i class="bi bi-envelope-paper"></i>
+                </div>
+                <h1 class="h4 fw-bold text-teal mb-2">جارٍ إرسال الرد إلى المشتكي</h1>
+                <p class="text-muted small mb-3">سيتم إرسال الرد إلى <span dir="ltr">@Model.Email</span> عبر EmailJS.</p>
+                <div id="sendState" class="alert alert-info small">
+                    <span class="spinner-border spinner-border-sm ms-1" role="status" aria-hidden="true"></span>
+                    يرجى الانتظار...
+                </div>
+            }
+
+            <div class="d-flex flex-wrap justify-content-center gap-2 mt-4">
+                <a asp-action="ComplaintDetails" asp-route-id="@Model.ComplaintId" class="btn btn-teal px-4">
+                    العودة للشكوى
+                </a>
+                <a asp-action="Complaints" class="btn btn-outline-teal px-4">كل الشكاوى</a>
+            </div>
+        </div>
+
+        <div class="dawy-card p-4 mt-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h6 class="fw-bold text-teal mb-0">نص الرد</h6>
+                <span class="badge @Dawi.Models.ComplaintStatus.BadgeClass(Model.Status)">@Dawi.Models.ComplaintStatus.Label(Model.Status)</span>
+            </div>
+            <div class="small" style="white-space: pre-wrap;">@Model.AdminReply</div>
+            <div class="text-muted small mt-3">
+                الشكوى: <span dir="ltr" style="unicode-bidi:isolate;">@Model.ReferenceNumber</span> — @Model.Type
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @if (!alreadySent)
+    {
+        @Html.AntiForgeryToken()
+
+        @if (emailJs != null)
+        {
+            <partial name="_EmailJsConfig" model="emailJs" />
+        }
+
+        <script>
+            (async function () {
+                var state = document.getElementById('sendState');
+                var config = window.dawyEmailConfig || {};
+
+                var payload = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    to_email = Model.Email,
+                    to_name = Model.Name,
+                    from_name = "فريق داوي",
+                    from_email = emailJs?.AdminEmail ?? "dawiadmin@gmail.com",
+                    reply_to = emailJs?.AdminEmail ?? "dawiadmin@gmail.com",
+                    subject = "رد على شكواك - " + Model.ReferenceNumber,
+                    reference = Model.ReferenceNumber,
+                    complaint_type = Model.Type,
+                    status = Dawi.Models.ComplaintStatus.Label(Model.Status),
+                    message = Model.AdminReply,
+                    page = "رد إدارة داوي"
+                }));
+
+                if (!state) return;
+
+                var sent = await window.dawySendEmail(payload, config.replyTemplateId);
+
+                if (sent) {
+                    try {
+                        var tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+                        await fetch('@Url.Action("MarkComplaintReplySent", "Admin", new { id = Model.ComplaintId })', {
+                            method: 'POST',
+                            headers: tokenInput
+                                ? { 'RequestVerificationToken': tokenInput.value }
+                                : {}
+                        });
+                    } catch (e) {
+                        console.warn('[Dawi] Could not mark reply as sent.', e);
+                    }
+
+                    state.className = 'alert alert-success small';
+                    state.innerHTML = '<i class="bi bi-check2-circle ms-1"></i>تم إرسال الرد إلى بريد المشتكي بنجاح.';
+                } else {
+                    state.className = 'alert alert-warning small';
+                    state.innerHTML =
+                        '<i class="bi bi-exclamation-triangle ms-1"></i>' +
+                        'تعذر الإرسال التلقائي. تأكد من إعداد EmailJS، أو راسل المشتكي يدوياً على ' +
+                        '<a href="mailto:@Model.Email" dir="ltr">@Model.Email</a>.';
+                }
+            })();
+        </script>
+    }
+}
+

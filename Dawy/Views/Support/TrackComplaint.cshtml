@@ -1,0 +1,279 @@
+@model Dawi.ViewModels.ComplaintTrackingViewModel
+@{
+    ViewData["Title"] = "متابعة الشكوى";
+    var complaint = Model.Complaint;
+    var status = complaint?.Status;
+    var isFinal = status == Dawi.Models.ComplaintStatus.Resolved || status == Dawi.Models.ComplaintStatus.Rejected;
+    var inReview = status == Dawi.Models.ComplaintStatus.InReview || isFinal;
+    var reviewColor = inReview ? "var(--dawy-teal)" : "var(--dawy-border)";
+    var finalColor = isFinal ? "var(--dawy-teal)" : "var(--dawy-border)";
+}
+
+<div class="dawy-support-hero d-flex flex-wrap align-items-center gap-3 mb-4">
+    <div class="dawy-support-icon"><i class="bi bi-search"></i></div>
+    <div class="flex-grow-1">
+        <h1 class="h3 fw-bold text-teal mb-1">متابعة الشكوى</h1>
+        <p class="text-muted small mb-0">
+            @if (Model.IsSignedIn)
+            {
+                <span>تم جلب شكاوى حسابك تلقائيًا. اختر الشكوى لعرض حالتها ورد الإدارة.</span>
+            }
+            else
+            {
+                <span>أدخل الرقم المرجعي والبريد الإلكتروني الذي استخدمته عند الإرسال لعرض حالة الشكوى.</span>
+            }
+        </p>
+    </div>
+    <a asp-action="Complaints" class="btn btn-outline-teal btn-sm">
+        <i class="bi bi-plus-lg ms-1"></i>شكوى جديدة
+    </a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="dawy-card p-4">
+            <form method="get" asp-action="TrackComplaint" novalidate>
+                @if (Model.IsSignedIn)
+                {
+                    @if (Model.MyComplaints.Count > 1)
+                    {
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary" for="complaintPicker">اختر الشكوى</label>
+                            <select id="complaintPicker" name="reference" class="form-select">
+                                @foreach (var item in Model.MyComplaints)
+                                {
+                                    <option value="@item.ReferenceNumber" selected="@(Model.Reference == item.ReferenceNumber)">
+                                        @item.ReferenceNumber — @item.Type — @Dawi.Models.ComplaintStatus.Label(item.Status) — @item.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd")
+                                    </option>
+                                }
+                            </select>
+                            <div class="form-text">لديك @Model.MyComplaints.Count شكاوى. اختر واحدة لعرضها.</div>
+                        </div>
+                    }
+                    else if (Model.MyComplaints.Count == 1)
+                    {
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary" for="reference">الرقم المرجعي</label>
+                            <input id="reference" name="reference" value="@Model.Reference" class="form-control" dir="ltr" style="text-align: right;" readonly />
+                            <div class="form-text">تم اختيار شكواك تلقائيًا.</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-info small">
+                            <i class="bi bi-info-circle ms-1"></i>
+                            لا توجد شكاوى مرتبطة بحسابك بعد.
+                        </div>
+                    }
+
+                    <div class="d-flex align-items-center gap-2 small text-muted mb-3">
+                        <i class="bi bi-person-check text-teal"></i>
+                        <span>الاستعلام يتم على حساب <span dir="ltr">@Model.Email</span></span>
+                    </div>
+                }
+                else
+                {
+                    <div class="mb-3" id="guestPickerWrap" hidden>
+                        <label class="form-label small fw-semibold text-secondary" for="guestComplaintPicker">شكاوى محفوظة على هذا المتصفح</label>
+                        <select id="guestComplaintPicker" class="form-select"></select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary" for="reference">الرقم المرجعي</label>
+                        <input id="reference" name="reference" value="@Model.Reference" class="form-control" placeholder="CMP-000000-0000" dir="ltr" style="text-align: right;" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary" for="email">البريد الإلكتروني</label>
+                        <input id="email" name="email" value="@Model.Email" class="form-control" placeholder="example@mail.com" dir="ltr" style="text-align: right;" />
+                    </div>
+                }
+
+                @if (!Model.IsSignedIn || Model.MyComplaints.Count > 0)
+                {
+                    <button type="submit" class="btn btn-teal w-100">
+                        <i class="bi bi-search ms-1"></i>عرض حالة الشكوى
+                    </button>
+                }
+                else
+                {
+                    <a asp-action="Complaints" class="btn btn-teal w-100">
+                        <i class="bi bi-plus-lg ms-1"></i>تقديم شكوى جديدة
+                    </a>
+                }
+            </form>
+
+            @if (!string.IsNullOrWhiteSpace(Model.Error))
+            {
+                <div class="alert alert-danger small mt-3 mb-0">
+                    <i class="bi bi-exclamation-circle ms-1"></i>@Model.Error
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        @if (complaint != null)
+        {
+            <div class="dawy-card p-4">
+                <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+                    <div>
+                        <div class="text-muted small">الرقم المرجعي</div>
+                        <div class="fw-bold text-teal" dir="ltr" style="text-align: right;">@complaint.ReferenceNumber</div>
+                    </div>
+                    <span class="badge @Dawi.Models.ComplaintStatus.BadgeClass(complaint.Status)">
+                        @Dawi.Models.ComplaintStatus.Label(complaint.Status)
+                    </span>
+                </div>
+
+                <div class="d-flex align-items-center gap-2 mb-4" aria-hidden="true">
+                    <span class="rounded-circle bg-success" style="width:10px;height:10px;"></span>
+                    <span class="flex-grow-1 border-top" style="border-color:@reviewColor !important;"></span>
+                    <span class="rounded-circle @(inReview ? "bg-info" : "bg-secondary-subtle")" style="width:10px;height:10px;"></span>
+                    <span class="flex-grow-1 border-top" style="border-color:@finalColor !important;"></span>
+                    <span class="rounded-circle @(isFinal ? (status == Dawi.Models.ComplaintStatus.Rejected ? "bg-danger" : "bg-success") : "bg-secondary-subtle")" style="width:10px;height:10px;"></span>
+                </div>
+                <div class="d-flex justify-content-between text-muted small mb-4">
+                    <span>تم الإرسال</span>
+                    <span>قيد المراجعة</span>
+                    <span>النتيجة</span>
+                </div>
+
+                <dl class="row small mb-0">
+                    <dt class="col-sm-4 text-muted fw-normal">نوع الشكوى</dt>
+                    <dd class="col-sm-8 fw-semibold">@complaint.Type</dd>
+
+                    <dt class="col-sm-4 text-muted fw-normal">تاريخ الإرسال</dt>
+                    <dd class="col-sm-8">@complaint.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</dd>
+
+                    <dt class="col-sm-4 text-muted fw-normal">آخر تحديث</dt>
+                    <dd class="col-sm-8">@complaint.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</dd>
+
+                    <dt class="col-sm-4 text-muted fw-normal">التفاصيل</dt>
+                    <dd class="col-sm-8" style="white-space: pre-wrap;">@complaint.Details</dd>
+
+                    @if (!string.IsNullOrWhiteSpace(complaint.AttachmentUrl))
+                    {
+                        <dt class="col-sm-4 text-muted fw-normal">المرفق</dt>
+                        <dd class="col-sm-8">
+                            <a href="@complaint.AttachmentUrl" target="_blank" rel="noopener" class="text-teal">
+                                <i class="bi bi-paperclip ms-1"></i>عرض الملف المرفق
+                            </a>
+                        </dd>
+                    }
+                </dl>
+
+                @if (!string.IsNullOrWhiteSpace(complaint.AdminReply))
+                {
+                    <div class="alert alert-success mt-4 mb-0">
+                        <div class="fw-bold mb-1"><i class="bi bi-chat-left-text ms-1"></i>رد الإدارة</div>
+                        <div style="white-space: pre-wrap;">@complaint.AdminReply</div>
+                        @if (complaint.RepliedAt.HasValue)
+                        {
+                            <div class="small text-muted mt-2">@complaint.RepliedAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-light border mt-4 mb-0 small" style="background: var(--dawy-surface-alt); border-color: var(--dawy-border) !important;">
+                        <i class="bi bi-hourglass-split text-teal ms-1"></i>
+                        لا يوجد رد بعد. سيتم إبلاغك على بريدك الإلكتروني عند تحديث الشكوى.
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="dawy-card p-4 h-100 d-flex flex-column justify-content-center text-center">
+                <i class="bi bi-clipboard-check text-teal mb-3" style="font-size: 2.5rem;"></i>
+                <h6 class="fw-bold mb-2">نتيجة المتابعة تظهر هنا</h6>
+                <p class="text-muted small mb-0">
+                    بعد إدخال الرقم المرجعي والبريد الإلكتروني، ستجد حالة الشكوى وآخر تحديثاتها ورد الإدارة إن وُجد.
+                </p>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    @if (Model.IsSignedIn && Model.MyComplaints.Count > 1)
+    {
+        <script>
+            (function () {
+                var picker = document.getElementById('complaintPicker');
+                if (!picker || !picker.form) return;
+                picker.addEventListener('change', function () {
+                    picker.form.requestSubmit();
+                });
+            })();
+        </script>
+    }
+
+    @if (!Model.IsSignedIn)
+    {
+        <script>
+            (function () {
+                var storageKey = 'dawy_my_complaints_v1';
+                var refInput = document.getElementById('reference');
+                var emailInput = document.getElementById('email');
+                var picker = document.getElementById('guestComplaintPicker');
+                var wrap = document.getElementById('guestPickerWrap');
+                if (!refInput || !emailInput || !picker || !wrap) return;
+
+                var items = [];
+                try {
+                    items = JSON.parse(window.localStorage.getItem(storageKey) || '[]');
+                    if (!Array.isArray(items)) items = [];
+                } catch (error) {
+                    items = [];
+                }
+
+                items = items.filter(function (item) {
+                    return item && typeof item.r === 'string' && item.r.length > 0;
+                });
+
+                // حفظ الشكوى المفتوحة حاليًا (مثل رابط التأكيد) لمتابعتها لاحقًا.
+                var currentRef = refInput.value.trim();
+                var currentEmail = emailInput.value.trim();
+                if (currentRef && currentEmail && !items.some(function (item) { return item.r === currentRef; })) {
+                    items.unshift({ r: currentRef, e: currentEmail, at: Date.now() });
+                    items = items.slice(0, 10);
+                    try { window.localStorage.setItem(storageKey, JSON.stringify(items)); } catch (error) { }
+                }
+
+                if (items.length === 0) return;
+
+                // ملء الرقم والبريد تلقائيًا من أحدث شكوى محفوظة عند ترك الحقول فارغة.
+                if (!refInput.value.trim()) {
+                    refInput.value = items[0].r || '';
+                    if (!emailInput.value.trim() && items[0].e) {
+                        emailInput.value = items[0].e;
+                    }
+                }
+
+                if (items.length > 1) {
+                    wrap.hidden = false;
+                    items.forEach(function (item) {
+                        var option = document.createElement('option');
+                        option.value = item.r;
+                        var label = item.r;
+                        if (item.at) {
+                            try { label += ' — ' + new Date(item.at).toLocaleDateString('ar-EG'); } catch (error) { }
+                        }
+                        option.textContent = label;
+                        option.dataset.email = item.e || '';
+                        if (item.r === refInput.value.trim()) option.selected = true;
+                        picker.appendChild(option);
+                    });
+
+                    picker.addEventListener('change', function () {
+                        var selected = picker.options[picker.selectedIndex];
+                        refInput.value = picker.value;
+                        if (selected && selected.dataset.email) {
+                            emailInput.value = selected.dataset.email;
+                        }
+                    });
+                }
+            })();
+        </script>
+    }
+}

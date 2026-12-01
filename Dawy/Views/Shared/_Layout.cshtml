@@ -57,6 +57,14 @@
                 background-color: var(--dawy-bg);
                 color: var(--dawy-text);
                 transition: background-color 0.25s ease, color 0.25s ease;
+                min-height: 100vh;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .dawy-page-content {
+                flex: 1 0 auto;
+                width: 100%;
             }
 
             .text-teal {
@@ -292,6 +300,137 @@
                     border-color: var(--dawy-teal) !important;
                     box-shadow: 0 0 0 0.25rem rgba(94, 234, 212, 0.25) !important;
                 }
+
+            /* ---------- Support centre ---------- */
+            .dawy-support-hero {
+                background: linear-gradient(115deg, var(--dawy-teal-light) 0%, var(--dawy-surface) 70%);
+                border: 1px solid var(--dawy-border);
+                border-radius: 16px;
+                padding: 26px 28px;
+            }
+
+            .dawy-support-icon {
+                width: 54px;
+                height: 54px;
+                border-radius: 14px;
+                background: var(--dawy-teal-solid);
+                color: #fff;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 1.45rem;
+                flex: 0 0 auto;
+            }
+
+            .badge-info-soft {
+                background-color: #e0f2fe;
+                color: #075985;
+                padding: 6px 14px;
+                border-radius: 20px;
+                font-weight: 600;
+            }
+
+            [data-bs-theme="dark"] .badge-info-soft {
+                background-color: rgba(56, 189, 248, 0.16);
+                color: #7dd3fc;
+            }
+
+            .dawy-faq .accordion-item {
+                background: var(--dawy-surface);
+                border: 1px solid var(--dawy-border);
+                border-radius: 12px !important;
+                margin-bottom: 10px;
+                overflow: hidden;
+            }
+
+            .dawy-faq .accordion-button {
+                background: var(--dawy-surface);
+                color: var(--dawy-text);
+                font-weight: 600;
+                box-shadow: none;
+            }
+
+                .dawy-faq .accordion-button:not(.collapsed) {
+                    background: var(--dawy-teal-light);
+                    color: var(--dawy-teal);
+                    box-shadow: none;
+                }
+
+                .dawy-faq .accordion-button:focus {
+                    box-shadow: 0 0 0 0.2rem rgba(15, 118, 110, 0.15);
+                }
+
+            .dawy-faq .accordion-body {
+                color: var(--dawy-text);
+                line-height: 1.9;
+                font-size: 0.95rem;
+            }
+
+            [data-bs-theme="dark"] .dawy-faq .accordion-button::after {
+                filter: invert(1);
+            }
+
+            /* ---------- Footer ---------- */
+            .dawy-footer {
+                flex-shrink: 0;
+                margin-top: auto;
+                background: var(--dawy-surface);
+                border-top: 1px solid var(--dawy-border);
+                color: var(--dawy-muted);
+                font-size: 0.8rem;
+            }
+
+                .dawy-footer .brand-heart {
+                    width: 30px;
+                    height: 30px;
+                    font-size: 0.9rem;
+                }
+
+                .dawy-footer .footer-links a {
+                    color: var(--dawy-muted);
+                    text-decoration: none;
+                    white-space: nowrap;
+                    transition: color 0.2s ease;
+                }
+
+                    .dawy-footer .footer-links a:hover {
+                        color: var(--dawy-teal);
+                    }
+
+                .dawy-footer .footer-contact {
+                    color: var(--dawy-muted);
+                    text-decoration: none;
+                    transition: color 0.2s ease;
+                    unicode-bidi: isolate;
+                }
+
+                    .dawy-footer .footer-contact:hover {
+                        color: var(--dawy-teal);
+                    }
+
+                .dawy-footer .footer-social {
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 50%;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    background: var(--dawy-surface-alt);
+                    border: 1px solid var(--dawy-border);
+                    color: var(--dawy-muted);
+                    cursor: default;
+                    transition: color 0.2s ease, border-color 0.2s ease;
+                }
+
+                    .dawy-footer .footer-social:hover {
+                        color: var(--dawy-teal);
+                        border-color: var(--dawy-teal);
+                    }
+
+                .dawy-footer .footer-bottom {
+                    color: var(--dawy-muted);
+                    font-size: 0.72rem;
+                }
     </style>
 </head>
 <body>
@@ -345,6 +484,20 @@
                     <div class="d-flex align-items-center gap-2">
                         @if (User.Identity?.IsAuthenticated == true)
                         {
+                            @if (User.IsInRole(Dawi.Models.Roles.Donor) || User.IsInRole(Dawi.Models.Roles.Beneficiary))
+                            {
+                                var targetMode = User.IsInRole(Dawi.Models.Roles.Donor)
+                                    ? Dawi.Models.Roles.Beneficiary
+                                    : Dawi.Models.Roles.Donor;
+                                var targetModeLabel = targetMode == Dawi.Models.Roles.Donor ? "وضع المتبرع" : "وضع المستفيد";
+                                <form asp-controller="Account" asp-action="SwitchMode" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="mode" value="@targetMode" />
+                                    <button type="submit" class="btn btn-outline-teal btn-sm px-3">
+                                        <i class="bi bi-arrow-left-right me-1"></i> @targetModeLabel
+                                    </button>
+                                </form>
+                            }
                             @await Html.PartialAsync("NotificationBell")
                             <a asp-controller="Profile" asp-action="Index" class="btn btn-light btn-sm text-teal" title="الملف الشخصي">
                                 <i class="bi bi-person-circle"></i>
@@ -368,14 +521,67 @@
         </nav>
     </header>
 
-    <div class="container my-4">
+    <div class="container my-4 dawy-page-content">
         <main role="main">
             @RenderBody()
         </main>
     </div>
 
+    <footer class="dawy-footer">
+        <div class="container py-3">
+            <div class="row g-3 align-items-center">
+                <div class="col-lg-3">
+                    <a class="brand-logo" asp-controller="Home" asp-action="Index">
+                        <div class="brand-heart"><i class="bi bi-heart-pulse-fill"></i></div>
+                        <div>
+                            <div class="fw-bold text-teal lh-1">داوي</div>
+                            <small style="font-size: 0.68rem;">معاً .. لصحة أفضل</small>
+                        </div>
+                    </a>
+                </div>
+
+                <div class="col-lg-5">
+                    <nav class="footer-links d-flex flex-wrap gap-3 justify-content-lg-center">
+                        <a asp-controller="Home" asp-action="Index">الرئيسية</a>
+                        <a asp-controller="Pharmacy" asp-action="Index">الصيدليات</a>
+                        <a asp-controller="Support" asp-action="Complaints">الشكاوى</a>
+                        <a asp-controller="Support" asp-action="Inquiries">الاستفسارات</a>
+                        <a asp-controller="Support" asp-action="Suggestions">المقترحات</a>
+                    </nav>
+                </div>
+
+                <div class="col-lg-4">
+                    <div class="d-flex flex-wrap align-items-center justify-content-lg-end gap-2">
+                        <a class="footer-contact" href="mailto:dawiadmin@gmail.com" dir="ltr">
+                            <i class="bi bi-envelope ms-1"></i>dawiadmin@gmail.com
+                        </a>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center justify-content-lg-end gap-2 mt-2">
+                        <span class="footer-social" title="فيسبوك — الرابط قريباً" aria-label="فيسبوك — الرابط قريباً">
+                            <i class="bi bi-facebook"></i>
+                        </span>
+                        <span class="footer-social" title="واتساب — الرابط قريباً" aria-label="واتساب — الرابط قريباً">
+                            <i class="bi bi-whatsapp"></i>
+                        </span>
+                        <span class="footer-social" title="إنستجرام — الرابط قريباً" aria-label="إنستجرام — الرابط قريباً">
+                            <i class="bi bi-instagram"></i>
+                        </span>
+                        <span class="text-muted" style="font-size: 0.74rem;">
+                            <i class="bi bi-phone ms-1"></i>رقم الموبايل: <span>يُضاف قريباً</span>
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="footer-bottom border-top mt-3 pt-2 text-center">
+                <span>&copy; @DateTime.Now.Year داوي — جميع الحقوق محفوظة</span>
+            </div>
+        </div>
+    </footer>
+
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/dawy-emailjs.js" asp-append-version="true"></script>
     <script>
         (function () {
             var button = document.getElementById('themeToggle');

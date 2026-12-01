@@ -1,0 +1,155 @@
+@model Dawi.Models.Complaint
+@{
+    ViewData["Title"] = "تم استلام الشكوى";
+    var emailJs = ViewBag.EmailJs as Dawi.Models.EmailJsOptions;
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="dawy-card p-4 p-md-5 text-center">
+            <div class="dawy-support-icon mx-auto mb-3" style="background:#d1fae5;color:#065f46;">
+                <i class="bi bi-check2-circle"></i>
+            </div>
+            <h1 class="h3 fw-bold text-teal mb-2">تم استلام شكواك بنجاح</h1>
+            <p class="text-muted mb-4">يمكنك متابعة حالة الشكوى والرد عليها باستخدام الرقم المرجعي بالأسفل.</p>
+
+            <div class="d-inline-flex flex-wrap align-items-center justify-content-center gap-2 border rounded-3 px-3 py-2 mb-4"
+                 style="background: var(--dawy-surface-alt); border-color: var(--dawy-border) !important;">
+                <span class="text-muted small">الرقم المرجعي</span>
+                <strong id="complaintReference" class="text-teal fs-5" dir="ltr">@Model.ReferenceNumber</strong>
+                <button type="button" class="btn btn-sm btn-outline-teal" id="copyReference" title="نسخ الرقم المرجعي">
+                    <i class="bi bi-clipboard"></i>
+                </button>
+            </div>
+
+            <div id="emailStatus" class="small text-muted mb-3" data-state="pending">
+                <i class="bi bi-envelope ms-1"></i>جارٍ إعلام الإدارة بالشكوى...
+            </div>
+
+            <div class="row g-3 text-start mb-4">
+                <div class="col-md-6">
+                    <div class="border rounded-3 p-3 h-100" style="border-color: var(--dawy-border) !important;">
+                        <div class="text-muted small mb-1">نوع الشكوى</div>
+                        <div class="fw-semibold">@Model.Type</div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="border rounded-3 p-3 h-100" style="border-color: var(--dawy-border) !important;">
+                        <div class="text-muted small mb-1">الحالة الحالية</div>
+                        <span class="badge @Dawi.Models.ComplaintStatus.BadgeClass(Model.Status)">@Dawi.Models.ComplaintStatus.Label(Model.Status)</span>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="border rounded-3 p-3 h-100" style="border-color: var(--dawy-border) !important;">
+                        <div class="text-muted small mb-1">البريد المسجل</div>
+                        <div class="fw-semibold" dir="ltr" style="text-align: right;">@Model.Email</div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="border rounded-3 p-3 h-100" style="border-color: var(--dawy-border) !important;">
+                        <div class="text-muted small mb-1">تاريخ الإرسال</div>
+                        <div class="fw-semibold">@Model.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-center gap-2">
+                <a asp-action="TrackComplaint"
+                   asp-route-reference="@Model.ReferenceNumber"
+                   asp-route-email="@Model.Email"
+                   class="btn btn-teal px-4">
+                    <i class="bi bi-search ms-1"></i>متابعة الشكوى
+                </a>
+                <a asp-controller="Home" asp-action="Index" class="btn btn-outline-teal px-4">العودة للرئيسية</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @if (emailJs != null)
+    {
+        <partial name="_EmailJsConfig" model="emailJs" />
+    }
+
+    <script>
+        (function () {
+            var statusEl = document.getElementById('emailStatus');
+            var copyBtn = document.getElementById('copyReference');
+            var reference = document.getElementById('complaintReference');
+
+            if (copyBtn && reference) {
+                copyBtn.addEventListener('click', async function () {
+                    try {
+                        await navigator.clipboard.writeText(reference.textContent.trim());
+                        copyBtn.innerHTML = '<i class="bi bi-check2"></i>';
+                        setTimeout(function () { copyBtn.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 1600);
+                    } catch (e) {
+                        console.warn('Copy failed', e);
+                    }
+                });
+            }
+
+            // حفظ الشكوى على المتصفح ليظهر الرقم تلقائيًا في صفحة المتابعة لاحقًا.
+            try {
+                var storageKey = 'dawy_my_complaints_v1';
+                var saved = [];
+                try {
+                    saved = JSON.parse(window.localStorage.getItem(storageKey) || '[]');
+                    if (!Array.isArray(saved)) saved = [];
+                } catch (e) {
+                    saved = [];
+                }
+
+                var currentReference = (@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ReferenceNumber)) || '').trim();
+                var currentEmail = (@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Email)) || '').trim();
+
+                if (currentReference && currentEmail) {
+                    saved = saved.filter(function (item) {
+                        return item && item.r !== currentReference;
+                    });
+                    saved.unshift({ r: currentReference, e: currentEmail, at: Date.now() });
+                    saved = saved.slice(0, 10);
+                    window.localStorage.setItem(storageKey, JSON.stringify(saved));
+                }
+            } catch (e) {
+                console.warn('Could not save complaint locally', e);
+            }
+
+            var config = window.dawyEmailConfig || {};
+
+            // لا نرسل أكثر من مرة في نفس تحميل الصفحة
+            if (window.__dawyComplaintEmailSent) return;
+            window.__dawyComplaintEmailSent = true;
+
+            var payload = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                to_email = emailJs?.AdminEmail ?? "dawiadmin@gmail.com",
+                to_name = "إدارة داوي",
+                from_name = Model.Name,
+                from_email = Model.Email,
+                reply_to = Model.Email,
+                subject = "شكوى جديدة - " + Model.ReferenceNumber,
+                reference = Model.ReferenceNumber,
+                complaint_type = Model.Type,
+                message = Model.Details,
+                phone = string.IsNullOrWhiteSpace(Model.PhoneNumber) ? "غير مذكور" : Model.PhoneNumber,
+                page = "الشكاوى"
+            }));
+
+            (async function () {
+                var sent = await window.dawySendEmail(payload, config.complaintTemplateId);
+
+                if (!statusEl) return;
+
+                if (sent) {
+                    statusEl.dataset.state = 'sent';
+                    statusEl.innerHTML = '<i class="bi bi-check2-circle ms-1"></i>تم إرسال نسخة من الشكوى إلى بريد الإدارة.';
+                } else {
+                    statusEl.dataset.state = 'stored';
+                    statusEl.innerHTML = '<i class="bi bi-shield-check ms-1"></i>شكواك محفوظة لدى الإدارة وستظهر في لوحة المتابعة.';
+                }
+            })();
+        })();
+    </script>
+}

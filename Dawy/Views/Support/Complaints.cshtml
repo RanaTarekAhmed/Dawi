@@ -1,0 +1,107 @@
+@model Dawi.ViewModels.ComplaintViewModel
+@{
+    ViewData["Title"] = "الشكاوى";
+    var types = ViewBag.ComplaintTypes as string[] ?? Array.Empty<string>();
+}
+
+<div class="dawy-support-hero d-flex flex-wrap align-items-center gap-3 mb-4">
+    <div class="dawy-support-icon"><i class="bi bi-chat-square-text"></i></div>
+    <div class="flex-grow-1">
+        <h1 class="h3 fw-bold text-teal mb-1">تقديم شكوى</h1>
+        <p class="text-muted small mb-0">أخبرنا بما حدث وسنراجع شكواك في أقرب وقت. ستحصل على رقم مرجعي لمتابعتها.</p>
+    </div>
+    <a asp-action="TrackComplaint" class="btn btn-outline-teal btn-sm">
+        <i class="bi bi-search ms-1"></i>متابعة شكوى سابقة
+    </a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="dawy-card p-4">
+            <form asp-action="Complaints" method="post" enctype="multipart/form-data" novalidate>
+                @Html.AntiForgeryToken()
+
+                @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
+                {
+                    <div class="alert alert-danger py-2 px-3 small rounded-3">
+                        <div asp-validation-summary="ModelOnly" class="m-0"></div>
+                    </div>
+                }
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="Name" class="form-label small fw-semibold text-secondary"></label>
+                        <input asp-for="Name" class="form-control" placeholder="الاسم بالكامل" />
+                        <span asp-validation-for="Name" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="Email" class="form-label small fw-semibold text-secondary"></label>
+                        <input asp-for="Email" class="form-control" placeholder="example@mail.com" dir="ltr" style="text-align: right;" />
+                        <span asp-validation-for="Email" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="PhoneNumber" class="form-label small fw-semibold text-secondary"></label>
+                        <input asp-for="PhoneNumber" class="form-control" placeholder="01xxxxxxxxx" dir="ltr" style="text-align: right;" />
+                        <span asp-validation-for="PhoneNumber" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="Type" class="form-label small fw-semibold text-secondary"></label>
+                        <select asp-for="Type" class="form-select">
+                            <option value="">اختر نوع الشكوى</option>
+                            @foreach (var type in types)
+                            {
+                                <option value="@type" selected="@(Model.Type == type)">@type</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Type" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-12">
+                        <label asp-for="Details" class="form-label small fw-semibold text-secondary"></label>
+                        <textarea asp-for="Details" class="form-control" rows="5" placeholder="اشرح المشكلة بالتفصيل: ماذا حدث؟ ومتى؟ وما الذي تتوقعه مننا؟"></textarea>
+                        <span asp-validation-for="Details" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-12">
+                        <label asp-for="Attachment" class="form-label small fw-semibold text-secondary"></label>
+                        <input asp-for="Attachment" type="file" class="form-control" accept=".pdf,.jpg,.jpeg,.png" />
+                        <div class="form-text">اختياري — PDF أو JPG أو PNG، بحد أقصى 5 ميجابايت.</div>
+                        <span asp-validation-for="Attachment" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4">
+                    <span class="text-muted small">
+                        <i class="bi bi-shield-lock ms-1"></i>بياناتك تُستخدم لمراجعة الشكوى والرد عليك فقط.
+                    </span>
+                    <button type="submit" class="btn btn-teal px-4">
+                        <i class="bi bi-send ms-1"></i>إرسال الشكوى
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="dawy-card p-4 h-100">
+            <h6 class="fw-bold text-teal mb-3">كيف تعمل الشكوى؟</h6>
+            <ol class="small text-muted ps-3 mb-4" style="line-height: 2;">
+                <li>أرسل الشكوى وسيظهر لك رقم مرجعي فوراً.</li>
+                <li>تراجع الإدارة الشكوى وتحدّد حالتها.</li>
+                <li>يمكنك متابعة الحالة والرد في أي وقت بالرقم المرجعي والبريد.</li>
+            </ol>
+
+            <div class="alert alert-light border small mb-0" style="background: var(--dawy-surface-alt); border-color: var(--dawy-border) !important;">
+                <i class="bi bi-lightbulb text-teal ms-1"></i>
+                احتفظ بالرقم المرجعي. ستحتاجه مع بريدك الإلكتروني لمتابعة الشكوى.
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

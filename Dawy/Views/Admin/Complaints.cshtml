@@ -1,0 +1,121 @@
+@model IEnumerable<Dawi.Models.Complaint>
+@{
+    ViewData["Title"] = "إدارة الشكاوى";
+    var statuses = ViewBag.Statuses as string[] ?? Dawi.Models.ComplaintStatus.All;
+    var currentStatus = ViewBag.Status as string;
+}
+
+<div class="row g-4">
+    <div class="col-lg-3">@await Html.PartialAsync("_AdminSidebar")</div>
+    <div class="col-lg-9">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <h2 class="text-teal fw-bold mb-0">إدارة الشكاوى</h2>
+            <span class="text-muted small">إجمالي النتائج: @Model.Count()</span>
+        </div>
+
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success py-2">@TempData["Success"]</div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-danger py-2">@TempData["Error"]</div>
+        }
+
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-3">
+                <div class="dawy-card p-3 text-center h-100">
+                    <div class="text-muted small">قيد الانتظار</div>
+                    <div class="fw-bold fs-5 text-warning">@ViewBag.PendingCount</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="dawy-card p-3 text-center h-100">
+                    <div class="text-muted small">قيد المراجعة</div>
+                    <div class="fw-bold fs-5 text-info">@ViewBag.InReviewCount</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="dawy-card p-3 text-center h-100">
+                    <div class="text-muted small">تم حلها</div>
+                    <div class="fw-bold fs-5 text-success">@ViewBag.ResolvedCount</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="dawy-card p-3 text-center h-100">
+                    <div class="text-muted small">مرفوضة</div>
+                    <div class="fw-bold fs-5 text-danger">@ViewBag.RejectedCount</div>
+                </div>
+            </div>
+        </div>
+
+        <form method="get" class="dawy-card p-3 mb-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label small">بحث</label>
+                    <input class="form-control" name="search" value="@ViewBag.Search" placeholder="رقم مرجعي، اسم، بريد، أو نص" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small">الحالة</label>
+                    <select class="form-select" name="status">
+                        <option value="">كل الحالات</option>
+                        @foreach (var s in statuses)
+                        {
+                            <option value="@s" selected="@(currentStatus == s)">@Dawi.Models.ComplaintStatus.Label(s)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-teal w-100"><i class="bi bi-funnel ms-1"></i>تصفية</button>
+                </div>
+            </div>
+        </form>
+
+        <div class="dawy-card p-3 table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>المرجع</th>
+                        <th>المشتكي</th>
+                        <th>النوع</th>
+                        <th>الحالة</th>
+                        <th>التاريخ</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">لا توجد شكاوى مطابقة.</td>
+                        </tr>
+                    }
+                    @foreach (var complaint in Model)
+                    {
+                        <tr>
+                            <td>
+                                <span class="fw-semibold" dir="ltr" style="text-align:right;">@complaint.ReferenceNumber</span>
+                                @if (!string.IsNullOrWhiteSpace(complaint.AttachmentUrl))
+                                {
+                                    <i class="bi bi-paperclip text-muted ms-1" title="يوجد مرفق"></i>
+                                }
+                            </td>
+                            <td>
+                                @complaint.Name
+                                <small class="d-block text-muted" dir="ltr" style="text-align:right;">@complaint.Email</small>
+                            </td>
+                            <td><span class="small">@complaint.Type</span></td>
+                            <td><span class="badge @Dawi.Models.ComplaintStatus.BadgeClass(complaint.Status)">@Dawi.Models.ComplaintStatus.Label(complaint.Status)</span></td>
+                            <td class="small text-muted">@complaint.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                            <td>
+                                <a asp-action="ComplaintDetails" asp-route-id="@complaint.ComplaintId" class="btn btn-sm btn-outline-teal">
+                                    عرض
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

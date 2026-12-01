@@ -1,0 +1,18 @@
+@model Dawi.Models.EmailJsOptions
+@{
+    var settings = new
+    {
+        publicKey = Model.PublicKey ?? string.Empty,
+        serviceId = Model.ServiceId ?? string.Empty,
+        templateId = Model.TemplateId ?? string.Empty,
+        complaintTemplateId = Model.ResolveComplaintTemplateId() ?? string.Empty,
+        suggestionTemplateId = Model.ResolveSuggestionTemplateId() ?? string.Empty,
+        replyTemplateId = Model.ResolveReplyTemplateId() ?? string.Empty,
+        adminEmail = string.IsNullOrWhiteSpace(Model.AdminEmail) ? "dawiadmin@gmail.com" : Model.AdminEmail,
+        configured = Model.IsConfigured
+    };
+}
+<script src="https://cdn.jsdelivr.net/npm/@@emailjs/browser@4/dist/email.min.js"></script>
+<script>
+    window.dawyEmailConfig = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(settings));
+</script>

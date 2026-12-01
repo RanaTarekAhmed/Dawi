@@ -4,6 +4,7 @@ using Dawi.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Dawi.Controllers
 {
@@ -11,8 +12,13 @@ namespace Dawi.Controllers
     public class AdminController : Controller
     {
         private readonly DawiContext _context;
+        private readonly EmailJsOptions _emailJs;
 
-        public AdminController(DawiContext context) => _context = context;
+        public AdminController(DawiContext context, IOptions<EmailJsOptions> emailJs)
+        {
+            _context = context;
+            _emailJs = emailJs.Value;
+        }
 
         [HttpGet]
         public async Task<IActionResult> Index()
@@ -29,6 +35,10 @@ namespace Dawi.Controllers
             ViewBag.TotalRequests = await _context.Requests.CountAsync();
             ViewBag.UnreadNotifications = await _context.Notifications
                 .CountAsync(n => n.UserId == CurrentUserId && !n.IsRead);
+
+            ViewBag.OpenComplaints = await _context.Complaints
+                .CountAsync(c => c.Status != ComplaintStatus.Resolved && c.Status != ComplaintStatus.Rejected);
+            ViewBag.TotalSuggestions = await _context.Suggestions.CountAsync(s => !s.IsReviewed);
 
             return View();
         }
@@ -333,6 +343,204 @@ namespace Dawi.Controllers
 
             await _context.SaveChangesAsync();
             return RedirectToAction(nameof(Products));
+        }
+
+        // ---------------------- Support: Complaints ----------------------
+
+        [HttpGet]
+        public async Task<IActionResult> Complaints(string? status = null, string? search = null)
+        {
+            var query = _context.Complaints.AsNoTracking().AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(status))
+                query = query.Where(c => c.Status == status);
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                query = query.Where(c =>
+                    c.ReferenceNumber.Contains(term) ||
+                    c.Name.Contains(term) ||
+                    c.Email.Contains(term) ||
+                    c.Details.Contains(term));
+            }
+
+            var complaints = await query
+                .OrderByDescending(c => c.CreatedAt)
+                .ToListAsync();
+
+            ViewBag.Status = status;
+            ViewBag.Search = search;
+            ViewBag.Statuses = ComplaintStatus.All;
+            ViewBag.PendingCount = await _context.Complaints.CountAsync(c => c.Status == ComplaintStatus.Pending);
+            ViewBag.InReviewCount = await _context.Complaints.CountAsync(c => c.Status == ComplaintStatus.InReview);
+            ViewBag.ResolvedCount = await _context.Complaints.CountAsync(c => c.Status == ComplaintStatus.Resolved);
+            ViewBag.RejectedCount = await _context.Complaints.CountAsync(c => c.Status == ComplaintStatus.Rejected);
+
+            return View(complaints);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> ComplaintDetails(int id)
+        {
+            var complaint = await _context.Complaints
+                .AsNoTracking()
+                .Include(c => c.User)
+                .FirstOrDefaultAsync(c => c.ComplaintId == id);
+
+            if (complaint == null) return NotFound();
+
+            ViewBag.Statuses = ComplaintStatus.All;
+            ViewBag.EmailJs = _emailJs;
+            return View(complaint);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateComplaintStatus(int id, string status, string? reply)
+        {
+            if (!ComplaintStatus.IsValid(status))
+            {
+                TempData["Error"] = "حالة الشكوى غير صحيحة.";
+                return RedirectToAction(nameof(ComplaintDetails), new { id });
+            }
+
+            var complaint = await _context.Complaints.FirstOrDefaultAsync(c => c.ComplaintId == id);
+            if (complaint == null) return NotFound();
+
+            var cleanReply = string.IsNullOrWhiteSpace(reply) ? null : reply.Trim();
+            if (cleanReply?.Length > 4000)
+            {
+                TempData["Error"] = "نص الرد طويل جداً (الحد الأقصى 4000 حرف).";
+                return RedirectToAction(nameof(ComplaintDetails), new { id });
+            }
+
+            var oldStatus = complaint.Status;
+            complaint.Status = status;
+            complaint.UpdatedAt = DateTime.UtcNow;
+
+            if (cleanReply != null)
+            {
+                complaint.AdminReply = cleanReply;
+                complaint.RepliedAt = DateTime.UtcNow;
+                complaint.ReplyEmailSentAt = null;
+            }
+
+            await WriteAuditAsync("ComplaintStatusChanged", nameof(Complaint), id,
+                $"{oldStatus} -> {status}" + (cleanReply != null ? "; reply saved" : string.Empty));
+
+            var complainant = await _context.Users
+                .FirstOrDefaultAsync(u => u.Email == complaint.Email);
+
+            if (complainant != null)
+            {
+                var message = $"تم تحديث حالة شكواك رقم {complaint.ReferenceNumber} إلى: {ComplaintStatus.Label(status)}.";
+                if (cleanReply != null)
+                    message += $" رد الإدارة: {cleanReply}";
+
+                await NotifyAsync(complainant.UserId, "تحديث حالة الشكوى", message, "/Support/TrackComplaint");
+            }
+
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] = cleanReply != null
+                ? "تم تحديث حالة الشكوى وحفظ الرد."
+                : "تم تحديث حالة الشكوى.";
+
+            if (cleanReply != null)
+                return RedirectToAction(nameof(SendComplaintReply), new { id });
+
+            return RedirectToAction(nameof(ComplaintDetails), new { id });
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> SendComplaintReply(int id)
+        {
+            var complaint = await _context.Complaints
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.ComplaintId == id);
+
+            if (complaint == null) return NotFound();
+
+            if (string.IsNullOrWhiteSpace(complaint.AdminReply))
+            {
+                TempData["Error"] = "لا يوجد رد محفوظ لإرساله.";
+                return RedirectToAction(nameof(ComplaintDetails), new { id });
+            }
+
+            ViewBag.EmailJs = _emailJs;
+            return View(complaint);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MarkComplaintReplySent(int id)
+        {
+            var complaint = await _context.Complaints.FirstOrDefaultAsync(c => c.ComplaintId == id);
+            if (complaint == null) return NotFound();
+
+            complaint.ReplyEmailSentAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return Json(new { ok = true });
+        }
+
+        // ---------------------- Support: Suggestions ----------------------
+
+        [HttpGet]
+        public async Task<IActionResult> Suggestions(string? search = null, bool? reviewed = null)
+        {
+            var query = _context.Suggestions.AsNoTracking().AsQueryable();
+
+            if (reviewed.HasValue)
+                query = query.Where(s => s.IsReviewed == reviewed.Value);
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                query = query.Where(s =>
+                    s.Name.Contains(term) ||
+                    s.Email.Contains(term) ||
+                    s.Type.Contains(term) ||
+                    s.Details.Contains(term));
+            }
+
+            var suggestions = await query
+                .OrderByDescending(s => s.CreatedAt)
+                .ToListAsync();
+
+            ViewBag.Search = search;
+            ViewBag.Reviewed = reviewed;
+            ViewBag.UnreviewedCount = await _context.Suggestions.CountAsync(s => !s.IsReviewed);
+            return View(suggestions);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> SuggestionDetails(int id)
+        {
+            var suggestion = await _context.Suggestions
+                .AsNoTracking()
+                .Include(s => s.User)
+                .FirstOrDefaultAsync(s => s.SuggestionId == id);
+
+            if (suggestion == null) return NotFound();
+
+            return View(suggestion);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetSuggestionReviewed(int id, bool reviewed = true)
+        {
+            var suggestion = await _context.Suggestions.FirstOrDefaultAsync(s => s.SuggestionId == id);
+            if (suggestion == null) return NotFound();
+
+            suggestion.IsReviewed = reviewed;
+            await WriteAuditAsync("SuggestionReviewChanged", nameof(Suggestion), id, $"IsReviewed={reviewed}");
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] = reviewed ? "تم تعليم المقترح كمراجَع." : "تم إرجاع المقترح لقائمة غير المراجعة.";
+            return RedirectToAction(nameof(SuggestionDetails), new { id });
         }
 
         private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
