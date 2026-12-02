@@ -1,53 +1,134 @@
 @model Dawi.ViewModels.RequestViewModel
-
+@using Dawi.Models
 @{
-    ViewData["Title"] = "إرسال طلب دواء";
+    ViewData["Title"] = "إرسال طلب منتج";
+    var product = ViewBag.Product as Product;
+    var isDirectNoPharmacy = Model.ListingFlow == ListingFlows.DirectC2C && !Model.HasPharmacy;
 }
 
-<div class="container mt-4">
-    <h2 class="mb-4 text-teal fw-bold">إرسال طلب دواء</h2>
+<div class="container mt-4" dir="rtl">
+    <div class="row justify-content-center">
+        <div class="col-12 col-lg-7">
+            <h2 class="mb-4 text-teal fw-bold">إرسال طلب: @Model.ProductName</h2>
 
-    <div class="dawy-card p-4">
-        <form asp-action="Create" method="post" enctype="multipart/form-data">
-            @Html.AntiForgeryToken()
+            <div class="dawy-card p-4 p-md-5">
+                <form asp-action="Create" method="post" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
 
-            @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
-            {
-                <div class="alert alert-danger py-2 px-3 small rounded-3 mb-3">
-                    <div asp-validation-summary="ModelOnly" class="text-danger m-0"></div>
-                </div>
-            }
+                    @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
+                    {
+                        <div class="alert alert-danger py-2 px-3 small rounded-3 mb-3">
+                            <div asp-validation-summary="ModelOnly" class="text-danger m-0"></div>
+                        </div>
+                    }
 
-            <input type="hidden" asp-for="ProductId" />
+                    <input type="hidden" asp-for="ProductId" />
 
-            <div class="mb-3">
-                <label class="form-label fw-bold">اسم الدواء</label>
-                <input type="text" class="form-control" value="@ViewBag.Product?.ProductName" disabled />
+                    <div class="p-3 rounded-3 bg-teal-light mb-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <span class="fw-bold text-teal">@Model.ProductName</span>
+                            <span class="badge bg-secondary">@Model.Category</span>
+                        </div>
+                        <div class="small text-muted">
+                            @(Model.HasPharmacy ? $"الصيدلية: {Model.PharmacyName}" : "تبادل مباشر من البائع (C2C)")
+                        </div>
+                        <div class="mt-2 fw-bold text-teal">
+                            سعر الوحدة: @(Model.FinalBeneficiaryPrice <= 0 ? "مجاني (0.00 ج.م)" : $"{Model.FinalBeneficiaryPrice:0.00} ج.م")
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Quantity" class="form-label fw-bold">الكمية المطلوبة</label>
+                        <input asp-for="Quantity" id="reqQuantity" class="form-control" type="number" min="1" max="@Model.AvailableQuantity" required />
+                        <small class="text-muted">الكمية المتاحة: @Model.AvailableQuantity</small>
+                        <span asp-validation-for="Quantity" class="text-danger d-block small"></span>
+                    </div>
+
+                    <!-- طريقة الاستلام / التوصيل -->
+                    <div class="mb-3">
+                        <label asp-for="DeliveryMethod" class="form-label fw-bold">طريقة الاستلام</label>
+                        <select asp-for="DeliveryMethod" id="deliveryMethodSelect" class="form-select">
+                            @if (!isDirectNoPharmacy)
+                            {
+                                <option value="@DeliveryMethods.PharmacyPickup">استلام من الصيدلية (@Model.PharmacyName)</option>
+                            }
+                            <option value="@DeliveryMethods.HomeDelivery">توصيل للمنزل</option>
+                        </select>
+                        <span asp-validation-for="DeliveryMethod" class="text-danger d-block small"></span>
+                    </div>
+
+                    <div class="mb-3 @(Model.DeliveryMethod == DeliveryMethods.HomeDelivery || isDirectNoPharmacy ? "" : "d-none")" id="deliveryAddressGroup">
+                        <label asp-for="DeliveryAddress" class="form-label fw-bold">عنوان التوصيل بالتفصيل *</label>
+                        <textarea asp-for="DeliveryAddress" id="deliveryAddressInput" class="form-control" rows="2" placeholder="المحافظة، المدينة، الشارع، رقم العقار والدور"></textarea>
+                        <span asp-validation-for="DeliveryAddress" class="text-danger d-block small"></span>
+                    </div>
+
+                    <!-- الروشتة -->
+                    <div class="mb-4">
+                        <label asp-for="PrescriptionImage" class="form-label fw-bold">
+                            صورة الروشتة @(Model.RequiresPrescription ? "(إلزامية للأدوية *)" : "(اختيارية)")
+                        </label>
+                        @if (Model.RequiresPrescription)
+                        {
+                            <input asp-for="PrescriptionImage" type="file" class="form-control" accept=".jpg,.jpeg,.png,.webp,image/*" required />
+                        }
+                        else
+                        {
+                            <input asp-for="PrescriptionImage" type="file" class="form-control" accept=".jpg,.jpeg,.png,.webp,image/*" />
+                        }
+                        <small class="text-muted d-block mt-1">
+                            @(Model.RequiresPrescription
+                                ? "يتطلب هذا الصنف الدوائي رفع صورة واضحة للروشتة للمراجعة الصيدلانية."
+                                : "الروشتة غير إلزامية للأجهزة والمستلزمات الطبية والفيتامينات.")
+                        </small>
+                        <span asp-validation-for="PrescriptionImage" class="text-danger d-block small"></span>
+                    </div>
+
+                    <div class="alert alert-info py-2 small mb-4 d-flex justify-content-between align-items-center">
+                        <span>الإجمالي المستحق للطلب:</span>
+                        <strong id="reqTotalDisplay" class="fs-6">
+                            @(Model.FinalBeneficiaryPrice <= 0 ? "مجاني (0.00 ج.م)" : $"{(Model.FinalBeneficiaryPrice * Model.Quantity):0.00} ج.م")
+                        </strong>
+                    </div>
+
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <a asp-action="MyRequests" class="btn btn-outline-secondary me-md-2">إلغاء</a>
+                        <button type="submit" class="btn btn-teal px-4">إرسال الطلب</button>
+                    </div>
+                </form>
             </div>
-
-            <div class="mb-3">
-                <label asp-for="Quantity" class="form-label fw-bold">الكمية المطلوبة</label>
-                <input asp-for="Quantity" class="form-control" type="number" min="1" max="@ViewBag.Product?.Quantity" required />
-                <small class="text-muted">الكمية المتاحة: @ViewBag.Product?.Quantity</small>
-                <span asp-validation-for="Quantity" class="text-danger d-block small"></span>
-            </div>
-
-            <div class="mb-3">
-                <label asp-for="PrescriptionImage" class="form-label fw-bold">صورة الروشتة</label>
-                <input asp-for="PrescriptionImage" type="file" class="form-control" accept=".jpg,.jpeg,.png,.webp,image/*" />
-                <span asp-validation-for="PrescriptionImage" class="text-danger d-block small"></span>
-            </div>
-
-            <div class="d-grid gap-2 d-md-flex justify-content-md-end">
-                <a asp-action="MyRequests" class="btn btn-outline-secondary me-md-2">إلغاء</a>
-                <button type="submit" class="btn btn-teal px-4">إرسال الطلب</button>
-            </div>
-        </form>
+        </div>
     </div>
 </div>
 
 @section Scripts {
-    @{
-        await Html.RenderPartialAsync("_ValidationScriptsPartial");
-    }
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            var unitPrice = @Model.FinalBeneficiaryPrice.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var qtyInput = document.getElementById('reqQuantity');
+            var totalDisplay = document.getElementById('reqTotalDisplay');
+            var methodSelect = document.getElementById('deliveryMethodSelect');
+            var addrGroup = document.getElementById('deliveryAddressGroup');
+            var addrInput = document.getElementById('deliveryAddressInput');
+
+            function updateTotal() {
+                var q = Math.max(1, parseInt(qtyInput.value, 10) || 1);
+                totalDisplay.textContent = unitPrice <= 0
+                    ? 'مجاني (0.00 ج.م)'
+                    : (unitPrice * q).toFixed(2) + ' ج.م';
+            }
+
+            function updateAddressVisibility() {
+                var isHome = methodSelect.value === '@DeliveryMethods.HomeDelivery';
+                addrGroup.classList.toggle('d-none', !isHome);
+                if (addrInput) addrInput.required = isHome;
+            }
+
+            qtyInput.addEventListener('input', updateTotal);
+            methodSelect.addEventListener('change', updateAddressVisibility);
+            updateTotal();
+            updateAddressVisibility();
+        })();
+    </script>
 }

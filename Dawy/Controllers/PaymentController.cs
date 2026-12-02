@@ -27,6 +27,7 @@ namespace Dawi.Controllers
             var payments = await _context.Requests
                 .AsNoTracking()
                 .Include(r => r.Product)
+                    .ThenInclude(p => p.Pharmacy)
                 .Where(r => r.BeneficiaryId == userId && r.FeeAmount > 0)
                 .OrderByDescending(r => r.RequestDate)
                 .ToListAsync();
@@ -44,6 +45,7 @@ namespace Dawi.Controllers
             var payment = await _context.Requests
                 .AsNoTracking()
                 .Include(r => r.Product)
+                    .ThenInclude(p => p.Pharmacy)
                 .FirstOrDefaultAsync(r => r.RequestId == id && r.BeneficiaryId == userId);
 
             if (payment == null)
@@ -63,9 +65,10 @@ namespace Dawi.Controllers
                          && r.BeneficiaryId == userId
                          && !r.IsPaid
                          && r.RejectionReason == null
-                         && r.CollectionDate != null
                          && r.CollectedAt == null
-                         && r.FeeAmount > 0)
+                         && r.FeeAmount > 0
+                         && (r.CollectionDate != null
+                             || (r.Product.ListingFlow == ListingFlows.DirectC2C && r.Product.PharmacyId == null)))
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.IsPaid, true));
 
             if (updated > 0)
@@ -80,19 +83,19 @@ namespace Dawi.Controllers
                     await NotificationService.NotifyUsersAsync(
                         _context,
                         new[] { paidRequest.Product.DonorId },
-                        "تم دفع رسوم استلام تبرعك",
-                        $"سُجِّل دفع رسوم استلام '{paidRequest.Product.ProductName}' من المستفيد.",
+                        "تم سداد قيمة الطلب",
+                        $"سُجِّل سداد قيمة '{paidRequest.Product.ProductName}' ({paidRequest.FeeAmount:0.00} ج.م) من المستفيد.",
                         "/Donation");
                     await _context.SaveChangesAsync();
                 }
 
-                TempData["SuccessMessage"] = "Payment recorded successfully.";
+                TempData["SuccessMessage"] = "تم تسجيل الدفع بنجاح.";
                 return RedirectToAction(nameof(Index));
             }
 
-            // مفيش صف اتحدّث: نعرف السبب بالظبط
             var request = await _context.Requests
                 .AsNoTracking()
+                .Include(r => r.Product)
                 .FirstOrDefaultAsync(r => r.RequestId == id && r.BeneficiaryId == userId);
 
             if (request == null)
@@ -100,17 +103,16 @@ namespace Dawi.Controllers
 
             TempData["ErrorMessage"] = request switch
             {
-                { RejectionReason: not null } => "Payment is not available for rejected requests.",
-                { IsPaid: true } => "This request has already been paid.",
-                { CollectedAt: not null } => "This request has already been collected.",
-                { CollectionDate: null } => "The pharmacist must schedule the collection before payment.",
-                { FeeAmount: <= 0 } => "There is no fee due for this request.",
-                _ => "The payment could not be recorded. Please try again."
+                { RejectionReason: not null } => "لا يمكن الدفع للطلبات المرفوضة.",
+                { IsPaid: true } => "تم دفع هذا الطلب مسبقاً ولا يمكن تكرار الدفع.",
+                { CollectedAt: not null } => "تم استلام هذا الطلب بالفعل.",
+                { FeeAmount: <= 0 } => "لا توجد رسوم مستحقة على هذا الطلب.",
+                { CollectionDate: null } when !(request.Product.ListingFlow == ListingFlows.DirectC2C && request.Product.PharmacyId == null)
+                    => "يجب أن يحدد الصيدلي موعد الاستلام قبل إتاحة الدفع.",
+                _ => "تعذر تسجيل الدفع. يرجى المحاولة مرة أخرى."
             };
 
             return RedirectToAction(nameof(Index));
         }
     }
 }
-
-

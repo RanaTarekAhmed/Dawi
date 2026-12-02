@@ -1,75 +1,121 @@
 @model Dawi.Models.Product
+@using Dawi.Models
 @{
-    ViewData["Title"] = "تفاصيل الدواء - " + Model.ProductName;
+    ViewData["Title"] = "تفاصيل المنتج - " + Model.ProductName;
+    var isDirect = Model.ListingFlow == ListingFlows.DirectC2C;
+    var showSavings = isDirect && Model.OriginalPharmacyPrice > 0 && Model.FinalBeneficiaryPrice > 0 && Model.FinalBeneficiaryPrice < Model.OriginalPharmacyPrice;
+    var savingsPercent = showSavings
+        ? (int)Math.Round((Model.OriginalPharmacyPrice - Model.FinalBeneficiaryPrice) / Model.OriginalPharmacyPrice * 100m, 0, MidpointRounding.AwayFromZero)
+        : 0;
+    var requiresRx = MedicalCategories.RequiresPrescription(Model.Category);
 }
 
 <div class="container py-4" dir="rtl">
     <nav aria-label="breadcrumb" class="mb-4">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a asp-action="Index">كتالوج الأدوية</a></li>
+            <li class="breadcrumb-item"><a asp-action="Index" asp-route-audience="@Model.TargetAudience">الكتالوج</a></li>
             <li class="breadcrumb-item active" aria-current="page">@Model.ProductName</li>
         </ol>
     </nav>
 
-    <div class="card shadow-sm border-0">
+    <div class="dawy-card overflow-hidden">
         <div class="row g-0">
-            <div class="col-md-5 bg-light d-flex align-items-center justify-content-center p-3">
+            <div class="col-md-5 bg-teal-light d-flex align-items-center justify-content-center p-4">
                 @if (!string.IsNullOrEmpty(Model.ProductImageUrl))
                 {
                     <img src="@Model.ProductImageUrl" class="img-fluid rounded" alt="@Model.ProductName" style="max-height: 350px;" />
                 }
                 else
                 {
-                    <div class="text-muted py-5">لا توجد صورة متاحة لهذا الدواء</div>
+                    <div class="text-center text-teal py-5">
+                        <i class="bi @(isDirect ? "bi-heart-pulse" : "bi-capsule-pill")" style="font-size: 4rem;"></i>
+                        <div class="small text-muted mt-2">لا توجد صورة مرفقة</div>
+                    </div>
                 }
             </div>
             <div class="col-md-7">
-                <div class="card-body p-4">
-                    <div class="mb-2">
-                        <span class="badge bg-info text-dark fs-6">@Model.Category</span>
-                        <span class="badge bg-success fs-6 ms-2">معتمد ومتاح</span>
+                <div class="p-4 p-md-5">
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <span class="badge bg-teal-light text-teal">@MedicalCategories.Audiences.GetLabel(Model.TargetAudience)</span>
+                        <span class="badge bg-secondary">@Model.Category</span>
+                        @if (!string.IsNullOrWhiteSpace(Model.SubCategory))
+                        {
+                            <span class="badge bg-info text-dark">@Model.SubCategory</span>
+                        }
+                        <span class="badge @(isDirect ? "bg-success" : "bg-primary")">@ListingFlows.GetLabel(Model.ListingFlow)</span>
+                        @if (showSavings && savingsPercent > 0)
+                        {
+                            <span class="badge bg-success">وفر @savingsPercent% عن السوق</span>
+                        }
                     </div>
 
                     <h2 class="fw-bold mb-3">@Model.ProductName</h2>
 
                     <ul class="list-group list-group-flush mb-4">
-                        <li class="list-group-item px-0 d-flex justify-content-between">
+                        <li class="list-group-item px-0 d-flex justify-content-between bg-transparent">
+                            <span class="text-muted">السعر النهائي للمستفيد:</span>
+                            @if (Model.FinalBeneficiaryPrice <= 0)
+                            {
+                                <strong class="text-success fs-5">مجاني (0.00 ج.م)</strong>
+                            }
+                            else
+                            {
+                                <span>
+                                    <strong class="text-teal fs-5">@Model.FinalBeneficiaryPrice.ToString("0.00") ج.م</strong>
+                                    @if (showSavings)
+                                    {
+                                        <del class="text-muted ms-2">@Model.OriginalPharmacyPrice.ToString("0.00") ج.م</del>
+                                    }
+                                </span>
+                            }
+                        </li>
+                        <li class="list-group-item px-0 d-flex justify-content-between bg-transparent">
                             <span class="text-muted">الكمية المتوفرة حالياً:</span>
                             <strong class="text-success fs-5">@Model.Quantity عبوة</strong>
                         </li>
-                        <li class="list-group-item px-0 d-flex justify-content-between">
+                        <li class="list-group-item px-0 d-flex justify-content-between bg-transparent">
                             <span class="text-muted">تاريخ انتهاء الصلاحية:</span>
                             <strong>@Model.ExpiryDate.ToString("yyyy-MM-dd")</strong>
                         </li>
+                        <li class="list-group-item px-0 d-flex justify-content-between bg-transparent">
+                            <span class="text-muted">الروشتة الطبية:</span>
+                            <strong>@(requiresRx ? "إلزامية عند الطلب" : "اختيارية لهذا الصنف")</strong>
+                        </li>
                         @if (Model.Pharmacy != null)
                         {
-                            <li class="list-group-item px-0">
+                            <li class="list-group-item px-0 bg-transparent">
                                 <div class="text-muted mb-1">صيدلية الاستلام المعتمدة:</div>
                                 <div class="fw-bold">@Model.Pharmacy.PharmacyName</div>
                                 <div class="small text-muted">@Model.Pharmacy.City - @Model.Pharmacy.Address</div>
-                                <div class="small text-muted">هاتف: @Model.Pharmacy.PhoneNumber</div>
+                                <div class="small text-muted" dir="ltr" style="text-align: right;">هاتف: @Model.Pharmacy.PhoneNumber</div>
+                            </li>
+                        }
+                        else
+                        {
+                            <li class="list-group-item px-0 bg-transparent">
+                                <div class="text-muted mb-1">طريقة التسليم:</div>
+                                <div class="fw-bold text-success">تبادل مباشر من البائع للمستفيد (C2C) مع توصيل للمنزل</div>
                             </li>
                         }
                     </ul>
 
-                    <div class="d-flex gap-3">
-                        @if (User.IsInRole(Dawi.Models.Roles.Beneficiary) && Model.Quantity > 0)
+                    <div class="d-flex flex-wrap gap-3">
+                        @if (User.IsInRole(Roles.Beneficiary) && Model.Quantity > 0)
                         {
-                            <a asp-controller="Request" asp-action="Create" asp-route-productId="@Model.ProductId" class="btn btn-primary btn-lg px-4">
-                                طلب هذا الدواء
+                            <a asp-controller="Request" asp-action="Create" asp-route-productId="@Model.ProductId" class="btn btn-teal btn-lg px-4">
+                                طلب الآن
                             </a>
                         }
                         else if (User.Identity?.IsAuthenticated != true)
                         {
-                            <a asp-controller="Account" asp-action="Login" class="btn btn-primary px-4">
-                                سجل دخولك كمستفيد لطلب الدواء
+                            <a asp-controller="Account" asp-action="Login" class="btn btn-teal px-4">
+                                سجل دخولك كمستفيد للطلب
                             </a>
                         }
-                        <a asp-action="Index" class="btn btn-outline-secondary btn-lg">عودة للكتالوج</a>
+                        <a asp-action="Index" asp-route-audience="@Model.TargetAudience" class="btn btn-outline-teal btn-lg">عودة للكتالوج</a>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
-

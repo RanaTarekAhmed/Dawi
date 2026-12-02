@@ -1,67 +1,288 @@
-@model IEnumerable<Dawi.Models.Pharmacy>
+@model Dawi.ViewModels.PharmacyDirectoryViewModel
+@using System.Globalization
+@using System.Text.Json
 @{
-    ViewData["Title"] = "دليل الصيدليات المعتمدة";
-    var cities = ViewBag.Cities as List<string> ?? new List<string>();
-    var currentCity = ViewBag.CurrentCity as string;
-    var currentSearch = ViewBag.CurrentSearch as string;
+    ViewData["Title"] = "دليل الصيدليات الأقرب لك";
+    var inv = CultureInfo.InvariantCulture;
+
+    var mapPharmacies = Model.Items
+        .Where(i => i.Pharmacy.Latitude.HasValue && i.Pharmacy.Longitude.HasValue)
+        .Select(i => new
+        {
+            id = i.Pharmacy.PharmacyId,
+            name = i.Pharmacy.PharmacyName,
+            city = i.Pharmacy.City,
+            address = i.Pharmacy.Address,
+            phone = i.Pharmacy.PhoneNumber,
+            lat = i.Pharmacy.Latitude!.Value,
+            lng = i.Pharmacy.Longitude!.Value,
+            distanceKm = i.DistanceKm,
+            availableProducts = i.AvailableProductsCount,
+            isVerified = i.Pharmacy.IsVerified
+        })
+        .ToList();
+
+    var pharmaciesJson = JsonSerializer.Serialize(mapPharmacies);
 }
 
-<div class="container py-4" dir="rtl">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" crossorigin="" />
+
+<style>
+    .pharmacy-map-frame {
+        height: 400px;
+        width: 100%;
+        border-radius: 12px;
+        border: 1px solid var(--dawy-border);
+        overflow: hidden;
+        direction: ltr;
+        text-align: left;
+        z-index: 1;
+    }
+
+    .leaflet-popup-content-wrapper,
+    .leaflet-popup-tip {
+        background-color: var(--dawy-surface);
+        color: var(--dawy-text);
+        border: 1px solid var(--dawy-border);
+    }
+
+    .leaflet-popup-content {
+        direction: rtl;
+        text-align: right;
+        font-family: 'Cairo', sans-serif;
+        min-width: 210px;
+    }
+
+    .leaflet-routing-container {
+        background-color: var(--dawy-surface) !important;
+        color: var(--dawy-text) !important;
+        border: 1px solid var(--dawy-border) !important;
+        border-radius: 10px !important;
+        font-family: 'Cairo', sans-serif;
+        direction: rtl;
+        text-align: right;
+        max-height: 220px;
+        overflow-y: auto;
+        font-size: 0.8rem;
+    }
+
+    .distance-pill {
+        background-color: var(--dawy-teal-light);
+        color: var(--dawy-teal);
+        border: 1px solid var(--dawy-border);
+        border-radius: 999px;
+        padding: 4px 12px;
+        font-weight: 700;
+        font-size: 0.82rem;
+    }
+
+    .pharmacy-card-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+</style>
+
+<div class="container py-3" dir="rtl">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-            <h2 class="fw-bold text-primary mb-1">دليل الصيدليات الشريكة المعتمدة</h2>
-            <p class="text-muted mb-0">الصيدليات المعتمدة لاستلام وفحص التبرعات الدوائية وتسليمها للمستفيدين</p>
+            <h2 class="fw-bold text-teal mb-1">
+                <i class="bi bi-geo-alt-fill me-1"></i> دليل الصيدليات الشريكة والأقرب لموقعك
+            </h2>
+            <p class="text-muted mb-0">
+                الصيدليات المعتمدة لاستلام وفحص التبرعات الدوائية وصرفها للمستفيدين مع حساب المسافة ومسار الوصول
+            </p>
         </div>
-        @if (User.IsInRole(Dawi.Models.Roles.Pharmacist))
-        {
-            <a asp-action="MyPharmacies" class="btn btn-outline-primary">إدارة صيدلياتي</a>
-        }
-    </div>
-
-    <div class="card dawy-highlight-card shadow-sm border-0 mb-4">
-        <div class="card-body">
-            <form method="get" asp-action="Index" class="row g-3">
-                <div class="col-md-6">
-                    <input type="text" name="search" value="@currentSearch" class="form-control dawy-search-box" placeholder="ابحث باسم الصيدلية أو العنوان..." />
-                </div>
-                <div class="col-md-4">
-                    <select name="city" class="form-select dawy-search-box">
-                        <option value="الكل">كل المدن</option>
-                        @foreach (var c in cities)
-                        {
-                            <option value="@c" selected="@(currentCity == c)">@c</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-md-2 d-grid">
-                    <button type="submit" class="btn btn-teal">تصفية</button>
-                </div>
-            </form>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" id="locateMeBtn" class="btn btn-teal">
+                <i class="bi bi-crosshair me-1"></i> تحديد موقعي الحالي
+            </button>
+            @if (User.IsInRole(Dawi.Models.Roles.Pharmacist))
+            {
+                <a asp-action="MyPharmacies" class="btn btn-outline-teal">إدارة صيدلياتي</a>
+            }
         </div>
     </div>
 
-    @if (!Model.Any())
+    <!-- حالة الموقع الجغرافي -->
+    <div id="geoStatusBanner" class="dawy-card dawy-highlight-card p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi @(Model.UsingDefaultLocation ? "bi-compass text-warning" : "bi-check-circle-fill text-teal") fs-5"></i>
+            <span id="geoStatusText" class="small fw-semibold">
+                @if (Model.UsingDefaultLocation)
+                {
+                    @:يتم الآن ترتيب الصيدليات حسب المسافة من وسط القاهرة (افتراضي) — اضغط «تحديد موقعي الحالي» لاستخدام موقعك الفعلي.
+                }
+                else
+                {
+                    @:يتم ترتيب الصيدليات من الأقرب لموقعك الحالي (@Model.UserLat.ToString("0.0000", inv), @Model.UserLng.ToString("0.0000", inv)).
+                }
+            </span>
+        </div>
+        <span class="badge bg-teal-light text-teal">عدد النتائج: @Model.Items.Count</span>
+    </div>
+
+    <!-- نموذج البحث والتصفية -->
+    <div class="dawy-card p-3 p-md-4 mb-4">
+        <form method="get" asp-action="Index" id="pharmacyFilterForm" class="row g-3 align-items-end">
+            <input type="hidden" name="lat" id="filterLat" value="@(Model.UsingDefaultLocation ? "" : Model.UserLat.ToString(inv))" />
+            <input type="hidden" name="lng" id="filterLng" value="@(Model.UsingDefaultLocation ? "" : Model.UserLng.ToString(inv))" />
+
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-bold text-muted">بحث</label>
+                <input type="text" name="search" value="@Model.Search" class="form-control dawy-search-box" placeholder="اسم الصيدلية أو الشارع أو المنطقة..." />
+            </div>
+
+            <div class="col-12 col-sm-6 col-md-2">
+                <label class="form-label small fw-bold text-muted">المدينة</label>
+                <select name="city" class="form-select">
+                    <option value="الكل">كل المدن</option>
+                    @foreach (var c in Model.Cities)
+                    {
+                        <option value="@c" selected="@(Model.City == c)">@c</option>
+                    }
+                </select>
+            </div>
+
+            <div class="col-12 col-sm-6 col-md-2">
+                <label class="form-label small fw-bold text-muted">نطاق المسافة</label>
+                <select name="maxDistanceKm" class="form-select">
+                    <option value="" selected="@(!Model.MaxDistanceKm.HasValue)">كل المسافات</option>
+                    <option value="5" selected="@(Model.MaxDistanceKm == 5)">خلال 5 كم</option>
+                    <option value="10" selected="@(Model.MaxDistanceKm == 10)">خلال 10 كم</option>
+                    <option value="25" selected="@(Model.MaxDistanceKm == 25)">خلال 25 كم</option>
+                </select>
+            </div>
+
+            <div class="col-12 col-sm-6 col-md-2">
+                <label class="form-label small fw-bold text-muted">الترتيب</label>
+                <select name="sortBy" class="form-select">
+                    <option value="nearest" selected="@(Model.SortBy == "nearest")">الأقرب لموقعي</option>
+                    <option value="products" selected="@(Model.SortBy == "products")">الأكثر توفراً للأدوية</option>
+                    <option value="name" selected="@(Model.SortBy == "name")">الاسم أبجدياً</option>
+                </select>
+            </div>
+
+            <div class="col-12 col-sm-6 col-md-2 d-flex flex-column gap-2">
+                @if (User.IsInRole(Dawi.Models.Roles.Admin))
+                {
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="verifiedOnlyCheck" name="verifiedOnly" value="true" checked="@Model.VerifiedOnly" />
+                        <label class="form-check-label small" for="verifiedOnlyCheck">المعتمدة فقط</label>
+                    </div>
+                }
+                else
+                {
+                    <input type="hidden" name="verifiedOnly" value="true" />
+                }
+                <button type="submit" class="btn btn-teal w-100">تطبيق الفلتر</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- الخريطة التفاعلية ومسار الوصول -->
+    <div class="dawy-card p-3 p-md-4 mb-4" id="pharmacyMapCard">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h5 class="fw-bold text-teal mb-0">
+                <i class="bi bi-map me-1"></i> خريطة الصيدليات التفاعلية
+            </h5>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="small text-muted">
+                    <span class="badge bg-primary rounded-pill">●</span> موقعك المرجعي
+                    <span class="badge bg-success rounded-pill ms-2">●</span> صيدلية معتمدة
+                </span>
+                <button type="button" id="clearRouteBtn" class="btn btn-outline-secondary btn-sm d-none">
+                    مسح المسار
+                </button>
+            </div>
+        </div>
+
+        <div id="routeInfoBar" class="alert alert-info py-2 px-3 small d-none justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <span id="routeInfoText"></span>
+            <a id="routeGoogleMapsLink" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-teal">
+                <i class="bi bi-box-arrow-up-right me-1"></i> فتح في خرائط جوجل
+            </a>
+        </div>
+
+        <div id="pharmacyMap" class="pharmacy-map-frame"></div>
+    </div>
+
+    <!-- قائمة بطاقات الصيدليات -->
+    @if (!Model.Items.Any())
     {
-        <div class="alert alert-info text-center py-4">لا توجد صيدليات معتمدة مطابقة للبحث حالياً.</div>
+        <div class="dawy-card p-5 text-center text-muted">
+            <i class="bi bi-hospital fs-1 d-block mb-2 text-teal"></i>
+            لا توجد صيدليات مطابقة لخيارات البحث أو المسافة المحددة.
+            <div class="mt-3">
+                <a asp-action="Index" class="btn btn-outline-teal btn-sm">إعادة ضبط الفلاتر</a>
+            </div>
+        </div>
     }
     else
     {
-        <div class="row row-cols-1 row-cols-md-3 g-4">
-            @foreach (var p in Model)
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+            @foreach (var item in Model.Items)
             {
+                var p = item.Pharmacy;
+                var hasCoords = p.Latitude.HasValue && p.Longitude.HasValue;
+                var gmapsUrl = hasCoords
+                    ? $"https://www.google.com/maps/dir/?api=1&origin={Model.UserLat.ToString(inv)},{Model.UserLng.ToString(inv)}&destination={p.Latitude!.Value.ToString(inv)},{p.Longitude!.Value.ToString(inv)}"
+                    : $"https://www.google.com/maps/search/?api=1&query={Uri.EscapeDataString($"{p.PharmacyName} {p.Address} {p.City}")}";
+
                 <div class="col">
-                    <div class="card h-100 shadow-sm border-0">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between mb-2">
-                                <span class="badge bg-success">صيدلية معتمدة</span>
-                                <span class="badge bg-secondary">@p.City</span>
+                    <div class="dawy-card h-100 p-4 d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                @if (p.IsVerified)
+                                {
+                                    <span class="badge-approved">صيدلية معتمدة</span>
+                                }
+                                else
+                                {
+                                    <span class="badge-pending">قيد المراجعة</span>
+                                }
+
+                                @if (item.DistanceKm.HasValue)
+                                {
+                                    <span class="distance-pill">
+                                        <i class="bi bi-signpost-2 me-1"></i> @item.DistanceKm.Value.ToString("0.0", inv) كم
+                                    </span>
+                                }
                             </div>
-                            <h5 class="card-title fw-bold">@p.PharmacyName</h5>
-                            <p class="card-text text-muted small mb-1"><strong>العنوان:</strong> @p.Address</p>
-                            <p class="card-text text-muted small mb-0"><strong>الهاتف:</strong> @p.PhoneNumber</p>
+
+                            <h5 class="fw-bold mb-2">@p.PharmacyName</h5>
+                            <p class="text-muted small mb-1">
+                                <i class="bi bi-geo-alt text-teal me-1"></i> @p.City — @p.Address
+                            </p>
+                            <p class="text-muted small mb-2" dir="ltr" style="text-align: right;">
+                                <i class="bi bi-telephone text-teal me-1"></i> @p.PhoneNumber
+                            </p>
+                            <div class="small fw-semibold text-teal mb-3">
+                                <i class="bi bi-capsule me-1"></i> الأدوية المتاحة حالياً: @item.AvailableProductsCount
+                            </div>
                         </div>
-                        <div class="card-footer bg-white border-0 pt-0 pb-3">
-                            <a asp-action="Details" asp-route-id="@p.PharmacyId" class="btn btn-outline-primary w-100">عرض التفاصيل والأدوية المتاحة</a>
+
+                        <div class="pharmacy-card-actions pt-2 border-top">
+                            <a asp-action="Details" asp-route-id="@p.PharmacyId" class="btn btn-teal btn-sm flex-grow-1">
+                                التفاصيل والأدوية
+                            </a>
+
+                            @if (hasCoords)
+                            {
+                                <button type="button"
+                                        class="btn btn-outline-teal btn-sm show-route-btn"
+                                        data-pharmacy-id="@p.PharmacyId"
+                                        data-name="@p.PharmacyName"
+                                        data-lat="@p.Latitude!.Value.ToString(inv)"
+                                        data-lng="@p.Longitude!.Value.ToString(inv)">
+                                    <i class="bi bi-sign-turn-right me-1"></i> عرض الطريق / اتجاهات الوصول
+                                </button>
+                            }
+
+                            <a href="@gmapsUrl" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100">
+                                <i class="bi bi-google me-1"></i> فتح في خرائط جوجل
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -70,3 +291,258 @@
     }
 </div>
 
+@section Scripts {
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js" crossorigin=""></script>
+    <script>
+        (function () {
+            var userLat = @Model.UserLat.ToString(inv);
+            var userLng = @Model.UserLng.ToString(inv);
+            var usingDefault = @(Model.UsingDefaultLocation ? "true" : "false");
+            var pharmacies = @Html.Raw(pharmaciesJson);
+
+            var locateBtn = document.getElementById('locateMeBtn');
+            var geoText = document.getElementById('geoStatusText');
+            var clearRouteBtn = document.getElementById('clearRouteBtn');
+            var routeInfoBar = document.getElementById('routeInfoBar');
+            var routeInfoText = document.getElementById('routeInfoText');
+            var routeGoogleMapsLink = document.getElementById('routeGoogleMapsLink');
+
+            function navigateWithCoords(lat, lng) {
+                var url = new URL(window.location.href);
+                url.searchParams.set('lat', lat.toFixed(6));
+                url.searchParams.set('lng', lng.toFixed(6));
+                if (!url.searchParams.get('sortBy')) {
+                    url.searchParams.set('sortBy', 'nearest');
+                }
+                window.location.href = url.toString();
+            }
+
+            function requestGeolocation(manualTrigger) {
+                if (!navigator.geolocation) {
+                    if (manualTrigger && geoText) {
+                        geoText.textContent = 'المتصفح لا يدعم تحديد الموقع الجغرافي — يتم استخدام وسط القاهرة كمرجع.';
+                    }
+                    return;
+                }
+
+                if (manualTrigger && locateBtn) {
+                    locateBtn.disabled = true;
+                    locateBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> جاري التحديد...';
+                }
+
+                navigator.geolocation.getCurrentPosition(
+                    function (pos) {
+                        try { sessionStorage.removeItem('dawy-geo-denied'); } catch (e) { }
+                        navigateWithCoords(pos.coords.latitude, pos.coords.longitude);
+                    },
+                    function () {
+                        try { sessionStorage.setItem('dawy-geo-denied', '1'); } catch (e) { }
+                        if (manualTrigger && locateBtn) {
+                            locateBtn.disabled = false;
+                            locateBtn.innerHTML = '<i class="bi bi-crosshair me-1"></i> تحديد موقعي الحالي';
+                        }
+                        if (geoText) {
+                            geoText.textContent = 'تعذر الوصول للموقع الجغرافي (تم الرفض أو غير متاح) — يتم استخدام وسط القاهرة كمرجع افتراضي.';
+                        }
+                    },
+                    { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 }
+                );
+            }
+
+            if (locateBtn) {
+                locateBtn.addEventListener('click', function () {
+                    requestGeolocation(true);
+                });
+            }
+
+            // المحاولة التلقائية مرة واحدة في الجلسة إذا لم تكن الإحداثيات محددة
+            var alreadyDenied = false;
+            try { alreadyDenied = sessionStorage.getItem('dawy-geo-denied') === '1'; } catch (e) { }
+            if (usingDefault && !alreadyDenied && navigator.geolocation) {
+                requestGeolocation(false);
+            }
+
+            // تهيئة الخريطة
+            if (typeof L === 'undefined') {
+                document.getElementById('pharmacyMap').innerHTML =
+                    '<div class="p-4 text-center text-muted">تعذر تحميل مكتبة الخريطة حالياً. يمكنك استخدام زر «فتح في خرائط جوجل» في كل بطاقة.</div>';
+                return;
+            }
+
+            var map = L.map('pharmacyMap').setView([userLat, userLng], 12);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+
+            // علامة موقع المستخدم
+            var userMarker = L.circleMarker([userLat, userLng], {
+                radius: 9,
+                fillColor: '#2563eb',
+                color: '#ffffff',
+                weight: 3,
+                opacity: 1,
+                fillOpacity: 0.95
+            }).addTo(map);
+            userMarker.bindPopup(usingDefault ? 'موقع مرجعي افتراضي (وسط القاهرة)' : 'موقعك الحالي');
+
+            var bounds = L.latLngBounds([[userLat, userLng]]);
+            var activeRoutingControl = null;
+            var fallbackLine = null;
+
+            function clearActiveRoute() {
+                if (activeRoutingControl) {
+                    map.removeControl(activeRoutingControl);
+                    activeRoutingControl = null;
+                }
+                if (fallbackLine) {
+                    map.removeLayer(fallbackLine);
+                    fallbackLine = null;
+                }
+                routeInfoBar.classList.add('d-none');
+                routeInfoBar.classList.remove('d-flex');
+                clearRouteBtn.classList.add('d-none');
+            }
+
+            if (clearRouteBtn) {
+                clearRouteBtn.addEventListener('click', clearActiveRoute);
+            }
+
+            function esc(str) {
+                var div = document.createElement('div');
+                div.textContent = str == null ? '' : str;
+                return div.innerHTML;
+            }
+
+            window.dawyShowRouteToPharmacy = function (destLat, destLng, name, fallbackDistanceKm) {
+                clearActiveRoute();
+
+                var gUrl = 'https://www.google.com/maps/dir/?api=1&origin='
+                    + encodeURIComponent(userLat + ',' + userLng)
+                    + '&destination=' + encodeURIComponent(destLat + ',' + destLng);
+
+                routeGoogleMapsLink.href = gUrl;
+                routeInfoText.textContent = 'جاري رسم مسار الوصول إلى ' + name + '...';
+                routeInfoBar.classList.remove('d-none');
+                routeInfoBar.classList.add('d-flex');
+                clearRouteBtn.classList.remove('d-none');
+
+                document.getElementById('pharmacyMapCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+                if (L.Routing && L.Routing.control) {
+                    activeRoutingControl = L.Routing.control({
+                        waypoints: [
+                            L.latLng(userLat, userLng),
+                            L.latLng(destLat, destLng)
+                        ],
+                        router: L.Routing.osrmv1({
+                            serviceUrl: 'https://router.project-osrm.org/route/v1',
+                            timeout: 6000
+                        }),
+                        lineOptions: {
+                            styles: [{ color: '#0f766e', opacity: 0.9, weight: 5 }]
+                        },
+                        addWaypoints: false,
+                        draggableWaypoints: false,
+                        fitSelectedRoutes: true,
+                        showAlternatives: false,
+                        createMarker: function () { return null; }
+                    }).addTo(map);
+
+                    activeRoutingControl.on('routesfound', function (e) {
+                        var summary = e.routes && e.routes[0] && e.routes[0].summary;
+                        if (summary) {
+                            var km = (summary.totalDistance / 1000).toFixed(1);
+                            var mins = Math.max(1, Math.round(summary.totalTime / 60));
+                            routeInfoText.textContent = 'المسار إلى ' + name + ': ' + km + ' كم (الزمن التقديري: ' + mins + ' دقيقة)';
+                        }
+                    });
+
+                    activeRoutingControl.on('routingerror', function () {
+                        if (activeRoutingControl) {
+                            map.removeControl(activeRoutingControl);
+                            activeRoutingControl = null;
+                        }
+                        fallbackLine = L.polyline([[userLat, userLng], [destLat, destLng]], {
+                            color: '#0f766e',
+                            weight: 4,
+                            dashArray: '8, 8'
+                        }).addTo(map);
+                        map.fitBounds(fallbackLine.getBounds().pad(0.2));
+                        var distTxt = fallbackDistanceKm ? ' (المسافة المباشرة: ' + fallbackDistanceKm + ' كم)' : '';
+                        routeInfoText.textContent = 'خط اتجاه مباشر إلى ' + name + distTxt + ' — يمكنك المتابعة عبر خرائط جوجل.';
+                    });
+                } else {
+                    fallbackLine = L.polyline([[userLat, userLng], [destLat, destLng]], {
+                        color: '#0f766e',
+                        weight: 4,
+                        dashArray: '8, 8'
+                    }).addTo(map);
+                    map.fitBounds(fallbackLine.getBounds().pad(0.2));
+                    routeInfoText.textContent = 'خط اتجاه مباشر إلى ' + name + '.';
+                }
+            };
+
+            pharmacies.forEach(function (ph) {
+                var marker = L.marker([ph.lat, ph.lng]).addTo(map);
+                bounds.extend([ph.lat, ph.lng]);
+
+                var gUrl = 'https://www.google.com/maps/dir/?api=1&origin='
+                    + encodeURIComponent(userLat + ',' + userLng)
+                    + '&destination=' + encodeURIComponent(ph.lat + ',' + ph.lng);
+
+                var distLine = ph.distanceKm != null
+                    ? '<div class="small fw-bold text-teal mb-1">المسافة: ' + ph.distanceKm.toFixed(1) + ' كم</div>'
+                    : '';
+
+                var popupHtml =
+                    '<div>' +
+                        '<div class="fw-bold mb-1">' + esc(ph.name) + '</div>' +
+                        '<div class="small text-muted mb-1">' + esc(ph.city) + ' — ' + esc(ph.address) + '</div>' +
+                        distLine +
+                        '<div class="small mb-2">أدوية متاحة: <strong>' + ph.availableProducts + '</strong></div>' +
+                        '<div class="d-grid gap-1">' +
+                            '<button type="button" class="btn btn-teal btn-sm popup-route-btn" ' +
+                                'data-lat="' + ph.lat + '" data-lng="' + ph.lng + '" ' +
+                                'data-name="' + esc(ph.name) + '" data-dist="' + (ph.distanceKm != null ? ph.distanceKm.toFixed(1) : '') + '">' +
+                                'عرض الطريق / اتجاهات الوصول' +
+                            '</button>' +
+                            '<a href="' + gUrl + '" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">فتح في خرائط جوجل</a>' +
+                            '<a href="/Pharmacy/Details/' + ph.id + '" class="btn btn-outline-teal btn-sm">عرض الأدوية</a>' +
+                        '</div>' +
+                    '</div>';
+
+                marker.bindPopup(popupHtml);
+            });
+
+            if (pharmacies.length > 0) {
+                map.fitBounds(bounds.pad(0.15));
+            }
+
+            map.on('popupopen', function (e) {
+                var popupNode = e.popup.getElement();
+                if (!popupNode) return;
+                var btn = popupNode.querySelector('.popup-route-btn');
+                if (btn) {
+                    btn.addEventListener('click', function () {
+                        var lat = parseFloat(btn.getAttribute('data-lat'));
+                        var lng = parseFloat(btn.getAttribute('data-lng'));
+                        var name = btn.getAttribute('data-name');
+                        var dist = btn.getAttribute('data-dist');
+                        window.dawyShowRouteToPharmacy(lat, lng, name, dist);
+                    });
+                }
+            });
+
+            document.querySelectorAll('.show-route-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var lat = parseFloat(btn.getAttribute('data-lat'));
+                    var lng = parseFloat(btn.getAttribute('data-lng'));
+                    var name = btn.getAttribute('data-name');
+                    window.dawyShowRouteToPharmacy(lat, lng, name, '');
+                });
+            });
+        })();
+    </script>
+}

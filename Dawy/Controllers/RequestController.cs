@@ -1,4 +1,3 @@
-
 using System.Security.Claims;
 using Dawi.Data;
 using Dawi.Models;
@@ -15,11 +14,16 @@ namespace Dawi.Controllers
     {
         private readonly DawiContext _context;
         private readonly IWebHostEnvironment _environment;
+        private readonly IPrescriptionReaderService _prescriptionReaderService;
 
-        public RequestController(DawiContext context, IWebHostEnvironment environment)
+        public RequestController(
+            DawiContext context,
+            IWebHostEnvironment environment,
+            IPrescriptionReaderService prescriptionReaderService)
         {
             _context = context;
             _environment = environment;
+            _prescriptionReaderService = prescriptionReaderService;
         }
 
         // GET: /Request/Create?productId=5
@@ -37,8 +41,19 @@ namespace Dawi.Controllers
             {
                 ProductId = product.ProductId,
                 ProductName = product.ProductName,
+                TargetAudience = product.TargetAudience,
                 Category = product.Category,
+                SubCategory = product.SubCategory,
+                ListingFlow = product.ListingFlow,
+                RequiresPrescription = MedicalCategories.RequiresPrescription(product.Category),
+                OriginalPharmacyPrice = product.OriginalPharmacyPrice,
+                FinalBeneficiaryPrice = product.FinalBeneficiaryPrice,
+                HasPharmacy = product.PharmacyId.HasValue,
+                PharmacyName = product.Pharmacy?.PharmacyName,
                 AvailableQuantity = product.Quantity,
+                DeliveryMethod = product.PharmacyId.HasValue
+                    ? DeliveryMethods.PharmacyPickup
+                    : DeliveryMethods.HomeDelivery,
                 Quantity = 1
             });
         }
@@ -53,19 +68,43 @@ namespace Dawi.Controllers
             if (product == null)
                 return NotFound();
 
-            // The view needs the product again whenever validation fails
             ViewBag.Product = product;
             model.ProductName = product.ProductName;
+            model.TargetAudience = product.TargetAudience;
             model.Category = product.Category;
+            model.SubCategory = product.SubCategory;
+            model.ListingFlow = product.ListingFlow;
+            model.RequiresPrescription = MedicalCategories.RequiresPrescription(product.Category);
+            model.OriginalPharmacyPrice = product.OriginalPharmacyPrice;
+            model.FinalBeneficiaryPrice = product.FinalBeneficiaryPrice;
+            model.HasPharmacy = product.PharmacyId.HasValue;
+            model.PharmacyName = product.Pharmacy?.PharmacyName;
             model.AvailableQuantity = product.Quantity;
 
-            if (product.Category == "أدوية" &&
+            if (model.RequiresPrescription &&
                 model.PrescriptionImage == null &&
                 string.IsNullOrWhiteSpace(model.PrescriptionImageUrl))
             {
                 ModelState.AddModelError(
                     nameof(model.PrescriptionImage),
-                    "صورة الروشتة مطلوبة للأدوية.");
+                    "صورة الروشتة مطلوبة للأدوية الطبية.");
+            }
+
+            if (!DeliveryMethods.IsValid(model.DeliveryMethod))
+            {
+                ModelState.AddModelError(nameof(model.DeliveryMethod), "يرجى اختيار طريقة الاستلام أو التوصيل.");
+            }
+            else if (!product.PharmacyId.HasValue && model.DeliveryMethod == DeliveryMethods.PharmacyPickup)
+            {
+                ModelState.AddModelError(nameof(model.DeliveryMethod),
+                    "هذا المنتج متاح في المسار المباشر (C2C) بدون صيدلية، يرجى اختيار التوصيل للمنزل.");
+            }
+
+            if (model.DeliveryMethod == DeliveryMethods.HomeDelivery &&
+                string.IsNullOrWhiteSpace(model.DeliveryAddress))
+            {
+                ModelState.AddModelError(nameof(model.DeliveryAddress),
+                    "عنوان التوصيل مطلوب عند اختيار التوصيل للمنزل.");
             }
 
             // Validate the uploaded prescription image
@@ -146,11 +185,11 @@ namespace Dawi.Controllers
             // Save prescription image to wwwroot/uploads/prescriptions
             if (model.PrescriptionImage != null)
             {
-                var uploadsFolder = Path.Combine(
-                    _environment.WebRootPath,
-                    "uploads",
-                    "prescriptions");
+                var webRoot = string.IsNullOrWhiteSpace(_environment.WebRootPath)
+                    ? Path.Combine(_environment.ContentRootPath, "wwwroot")
+                    : _environment.WebRootPath;
 
+                var uploadsFolder = Path.Combine(webRoot, "uploads", "prescriptions");
                 Directory.CreateDirectory(uploadsFolder);
 
                 var fileName = $"{Guid.NewGuid()}{Path.GetExtension(model.PrescriptionImage.FileName)}";
@@ -162,7 +201,13 @@ namespace Dawi.Controllers
                 }
 
                 model.PrescriptionImageUrl = $"/uploads/prescriptions/{fileName}";
+
+                // Future AI OCR hook invocation
+                _ = await _prescriptionReaderService.ReadPrescriptionAsync(model.PrescriptionImageUrl);
             }
+
+            var totalFee = Math.Round(product.FinalBeneficiaryPrice * model.Quantity, 2, MidpointRounding.AwayFromZero);
+            var isDirectWithoutPharmacy = product.ListingFlow == ListingFlows.DirectC2C && !product.PharmacyId.HasValue;
 
             _context.Requests.Add(new Request
             {
@@ -170,16 +215,19 @@ namespace Dawi.Controllers
                 ProductId = model.ProductId,
                 RequestedQuantity = model.Quantity,
                 PrescriptionImageUrl = model.PrescriptionImageUrl,
+                DeliveryMethod = model.DeliveryMethod,
+                DeliveryAddress = model.DeliveryMethod == DeliveryMethods.HomeDelivery
+                    ? model.DeliveryAddress?.Trim()
+                    : null,
                 RequestDate = DateTime.UtcNow,
-                Status = RequestStatus.Pending,
-                FeeAmount = 0,
+                Status = isDirectWithoutPharmacy ? RequestStatus.Approved : RequestStatus.Pending,
+                FeeAmount = totalFee,
                 IsPaid = false
             });
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            // إشعار صيدلية المنتج بوجود طلب جديد، وإشعار المتبرع بطلب تبرعه
             if (product.PharmacyId.HasValue)
             {
                 var pharmacistId = await _context.Pharmacies
@@ -201,13 +249,17 @@ namespace Dawi.Controllers
             await NotificationService.NotifyUsersAsync(
                 _context,
                 new[] { product.DonorId },
-                "تم طلب تبرعك",
-                $"طلب أحد المستفيدين {model.Quantity} من تبرعك '{product.ProductName}'. سيُبلَّغ المتبرع عند التسليم.",
+                "تم طلب عرضك",
+                isDirectWithoutPharmacy
+                    ? $"طلب أحد المستفيدين {model.Quantity} من '{product.ProductName}' للتوصيل المباشر."
+                    : $"طلب أحد المستفيدين {model.Quantity} من تبرعك '{product.ProductName}'. سيُبلَّغ عند التسليم.",
                 "/Donation");
 
             await _context.SaveChangesAsync();
 
-            TempData["Success"] = "تم إرسال طلبك بنجاح.";
+            TempData["Success"] = isDirectWithoutPharmacy && totalFee > 0
+                ? "تم تسجيل طلبك المباشر بنجاح! يمكنك إتمام الدفع الآن من صفحة المدفوعات."
+                : "تم إرسال طلبك بنجاح.";
             return RedirectToAction(nameof(MyRequests));
         }
 
@@ -278,8 +330,6 @@ namespace Dawi.Controllers
                 .Include(r => r.Beneficiary)
                 .AsQueryable();
 
-            // Admin can view requests from all pharmacies.
-            // Pharmacist can only view requests from their own pharmacies.
             if (!User.IsInRole(Roles.Admin))
             {
                 var pharmacyIds = await GetMyPharmacyIdsAsync();
@@ -306,16 +356,32 @@ namespace Dawi.Controllers
             if (request == null)
                 return NotFound();
 
-            if (request.Status != RequestStatus.Approved &&
-                request.Status != RequestStatus.Pending)
+            if (request.RejectionReason != null ||
+                request.CollectedAt != null ||
+                (request.Status != RequestStatus.Approved &&
+                 request.Status != RequestStatus.Pending))
             {
                 TempData["Error"] = "لا يمكن تأكيد استلام هذا الطلب.";
                 return RedirectToAction(nameof(PharmacyRequests));
             }
 
+            if (request.FeeAmount > 0 && !request.IsPaid)
+            {
+                TempData["Error"] = "لم يتم دفع الرسوم المطلوبة لهذا الطلب بعد.";
+                return RedirectToAction(nameof(PharmacyRequests));
+            }
+
+            var now = DateTime.UtcNow;
             request.Status = RequestStatus.Collected;
-            request.CollectionDate = DateTime.UtcNow;
-            request.CollectedAt = request.CollectionDate;
+            request.CollectionDate ??= now;
+            request.CollectedAt = now;
+
+            await NotificationService.NotifyUsersAsync(
+                _context,
+                new[] { request.Product.DonorId },
+                "تم تسليم تبرعك",
+                $"تم تسليم '{request.Product.ProductName}' إلى المستفيد بنجاح. شكراً لمساهمتك.",
+                "/Donation");
 
             await _context.SaveChangesAsync();
 
@@ -381,6 +447,7 @@ namespace Dawi.Controllers
 
             return await _context.Products
                 .AsNoTracking()
+                .Include(p => p.Pharmacy)
                 .FirstOrDefaultAsync(p =>
                     p.ProductId == productId &&
                     p.Status == ProductStatus.Approved &&
@@ -400,7 +467,6 @@ namespace Dawi.Controllers
 
         private async Task<Request?> GetMyPharmacyRequestAsync(int requestId)
         {
-            // Admin can access requests from all pharmacies.
             if (User.IsInRole(Roles.Admin))
             {
                 return await _context.Requests
@@ -408,7 +474,6 @@ namespace Dawi.Controllers
                     .ThenInclude(p => p.Pharmacy)
                     .Include(r => r.Beneficiary)
                     .FirstOrDefaultAsync(r => r.RequestId == requestId);
-             
             }
 
             var pharmacyIds = await GetMyPharmacyIdsAsync();
@@ -432,5 +497,3 @@ namespace Dawi.Controllers
         }
     }
 }
-
-

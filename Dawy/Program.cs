@@ -27,6 +27,11 @@ namespace Dawi
             // EmailJS (public browser config)
             builder.Services.Configure<EmailJsOptions>(builder.Configuration.GetSection("EmailJs"));
 
+            // Dual-Flow Pricing Engine & AI Prescription Reader Stub
+            builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection(PricingOptions.SectionName));
+            builder.Services.AddSingleton<IPricingCalculator, PricingCalculator>();
+            builder.Services.AddScoped<IPrescriptionReaderService, StubPrescriptionReaderService>();
+
             // Email (OTP) — SMTP في الإنتاج، أو Console في التطوير عند عدم تهيئة SMTP.
             builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Email"));
 

@@ -30,9 +30,9 @@
                 <thead class="table-dark">
                     <tr>
                         <th>اسم المستفيد</th>
-                        <th>رقم الهاتف</th>
+                        <th>المنتج والكمية</th>
                         <th>صورة الروشتة</th>
-                        <th>الكمية</th>
+                        <th>التوصيل والدفع</th>
                         <th>تاريخ الطلب</th>
                         <th>الحالة</th>
                         <th>إجراءات</th>
@@ -41,9 +41,16 @@
                 <tbody>
                     @foreach (var req in Model)
                     {
+                        var unpaidPaidOrder = req.FeeAmount > 0 && !req.IsPaid;
                         <tr>
-                            <td>@req.Beneficiary?.FullName</td>
-                            <td>@req.Beneficiary?.PhoneNumber</td>
+                            <td>
+                                <div class="fw-bold">@req.Beneficiary?.FullName</div>
+                                <small class="text-muted" dir="ltr">@req.Beneficiary?.PhoneNumber</small>
+                            </td>
+                            <td>
+                                <div class="fw-semibold">@req.Product?.ProductName</div>
+                                <small class="text-muted">الكمية: @req.RequestedQuantity</small>
+                            </td>
                             <td>
                                 @if (!string.IsNullOrEmpty(req.PrescriptionImageUrl))
                                 {
@@ -54,7 +61,25 @@
                                     <span class="text-muted">لا يوجد</span>
                                 }
                             </td>
-                            <td>@req.RequestedQuantity</td>
+                            <td>
+                                <div class="small">@Dawi.Models.DeliveryMethods.GetLabel(req.DeliveryMethod)</div>
+                                @if (!string.IsNullOrWhiteSpace(req.DeliveryAddress))
+                                {
+                                    <small class="d-block text-muted">@req.DeliveryAddress</small>
+                                }
+                                @if (req.FeeAmount <= 0)
+                                {
+                                    <span class="badge bg-light text-dark border">مجاني</span>
+                                }
+                                else if (req.IsPaid)
+                                {
+                                    <span class="badge-approved">@req.FeeAmount.ToString("0.00") ج.م (مدفوع)</span>
+                                }
+                                else
+                                {
+                                    <span class="badge-pending">@req.FeeAmount.ToString("0.00") ج.م (بانتظار الدفع)</span>
+                                }
+                            </td>
                             <td>@req.RequestDate.ToString("yyyy-MM-dd")</td>
                             <td>
                                 <span class="badge bg-@(req.Status.ToString() switch
@@ -69,15 +94,22 @@
                             <td>
                                 @if (req.Status.ToString() == "Pending" || req.Status.ToString() == "Approved")
                                 {
-                                    <!-- زر تأكيد التسليم -->
-                                    <form asp-action="ConfirmPickup" method="post" class="d-inline">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="id" value="@req.RequestId" />
-                                        <button type="submit" class="btn btn-sm btn-success"
-                                                onclick="return confirm('تأكيد تسليم الدواء للمستفيد؟')">
-                                            تسليم
-                                        </button>
-                                    </form>
+                                    @if (!unpaidPaidOrder)
+                                    {
+                                        <!-- زر تأكيد التسليم -->
+                                        <form asp-action="ConfirmPickup" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@req.RequestId" />
+                                            <button type="submit" class="btn btn-sm btn-success"
+                                                    onclick="return confirm('تأكيد تسليم الدواء للمستفيد؟')">
+                                                تسليم
+                                            </button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <a asp-controller="Collection" asp-action="Details" asp-route-id="@req.RequestId" class="btn btn-sm btn-outline-teal">جدولة الموعد</a>
+                                    }
 
                                     <!-- زر الرفض -->
                                     <button type="button" class="btn btn-sm btn-danger"

@@ -1,18 +1,31 @@
 ﻿@model Dawi.Models.Product
 @using Dawi.Models
 @{
-    ViewData["Title"] = "تفاصيل التبرع";
+    ViewData["Title"] = "تفاصيل العرض / التبرع";
+    var isDirect = Model.ListingFlow == ListingFlows.DirectC2C;
+    var savingsPercent = (isDirect && Model.OriginalPharmacyPrice > 0 && Model.FinalBeneficiaryPrice > 0 && Model.FinalBeneficiaryPrice < Model.OriginalPharmacyPrice)
+        ? (int)Math.Round((Model.OriginalPharmacyPrice - Model.FinalBeneficiaryPrice) / Model.OriginalPharmacyPrice * 100m, 0, MidpointRounding.AwayFromZero)
+        : 0;
 }
 
-<div class="row justify-content-center py-3">
-    <div class="col-12 col-lg-8">
+<div class="row justify-content-center py-3" dir="rtl">
+    <div class="col-12 col-lg-9">
+        @if (TempData["SuccessMessage"] != null)
+        {
+            <div class="alert alert-success rounded-3 mb-3">@TempData["SuccessMessage"]</div>
+        }
+        @if (TempData["ErrorMessage"] != null)
+        {
+            <div class="alert alert-danger rounded-3 mb-3">@TempData["ErrorMessage"]</div>
+        }
+
         <div class="d-flex justify-content-between align-items-center mb-3">
-            <h4 class="fw-bold text-teal mb-0">تفاصيل التبرع: @Model.ProductName</h4>
-            <a asp-action="Index" class="btn btn-outline-teal btn-sm">عودة لتبرعاتي</a>
+            <h4 class="fw-bold text-teal mb-0">تفاصيل العرض: @Model.ProductName</h4>
+            <a asp-action="Index" class="btn btn-outline-teal btn-sm">عودة للوحة المتبرع</a>
         </div>
 
-        <div class="dawy-card p-4">
-            <div class="row g-4 align-items-center">
+        <div class="dawy-card p-4 mb-4">
+            <div class="row g-4 align-items-start">
                 <div class="col-md-4 text-center">
                     @if (!string.IsNullOrWhiteSpace(Model.ProductImageUrl))
                     {
@@ -20,17 +33,27 @@
                     }
                     else
                     {
-                        <div class="bg-light rounded p-5 text-muted small">لا توجد صورة مرفقة</div>
+                        <div class="bg-teal-light text-teal rounded p-5">
+                            <i class="bi bi-capsule-pill fs-1"></i>
+                        </div>
                     }
                 </div>
                 <div class="col-md-8">
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <span class="badge bg-teal-light text-teal">@MedicalCategories.Audiences.GetShortLabel(Model.TargetAudience)</span>
+                        <span class="badge bg-secondary">@Model.Category</span>
+                        @if (!string.IsNullOrWhiteSpace(Model.SubCategory))
+                        {
+                            <span class="badge bg-info text-dark">@Model.SubCategory</span>
+                        }
+                        <span class="badge @(isDirect ? "bg-success" : "bg-primary")">
+                            @ListingFlows.GetLabel(Model.ListingFlow)
+                        </span>
+                    </div>
+
                     <table class="table table-bordered align-middle mb-3">
                         <tr>
-                            <th class="bg-light w-35">الفئة</th>
-                            <td>@Model.Category</td>
-                        </tr>
-                        <tr>
-                            <th class="bg-light">الكمية</th>
+                            <th class="bg-light w-35">الكمية المتاحة</th>
                             <td>@Model.Quantity عبوة</td>
                         </tr>
                         <tr>
@@ -39,14 +62,48 @@
                         </tr>
                         <tr>
                             <th class="bg-light">الصيدلية المستلمة</th>
-                            <td>@(Model.Pharmacy?.PharmacyName ?? "-")</td>
+                            <td>@(Model.Pharmacy?.PharmacyName ?? "تبادل مباشر بدون صيدلية (C2C)")</td>
+                        </tr>
+                        @if (!string.IsNullOrWhiteSpace(Model.SellerPickupAddress))
+                        {
+                            <tr>
+                                <th class="bg-light">عنوان الاستلام</th>
+                                <td>@Model.SellerPickupAddress</td>
+                            </tr>
+                        }
+                        <tr>
+                            <th class="bg-light">تفاصيل التسعير</th>
+                            <td>
+                                @if (Model.FinalBeneficiaryPrice <= 0)
+                                {
+                                    <span class="badge-approved">تبرع مجاني (0.00 ج.م)</span>
+                                }
+                                else
+                                {
+                                    <div class="small">
+                                        <div>السعر الأصلي: <strong>@Model.OriginalPharmacyPrice.ToString("0.00") ج.م</strong></div>
+                                        <div>مستحق البائع: <strong>@Model.SellerPrice.ToString("0.00") ج.م</strong> | الشحن: <strong>@Model.ShippingFee.ToString("0.00")</strong> | المنصة: <strong>@Model.PlatformFee.ToString("0.00")</strong></div>
+                                        @if (!isDirect)
+                                        {
+                                            <div>تكلفة شراء الصيدلية: <strong>@Model.PharmacyPurchaseCost.ToString("0.00") ج.م</strong></div>
+                                        }
+                                        <div class="text-teal fw-bold mt-1">
+                                            السعر للمستفيد: @Model.FinalBeneficiaryPrice.ToString("0.00") ج.م
+                                            @if (savingsPercent > 0)
+                                            {
+                                                <span class="badge bg-success ms-1">وفر @savingsPercent% عن السوق</span>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </td>
                         </tr>
                         <tr>
                             <th class="bg-light">الحالة</th>
                             <td>
                                 @if (Model.Status == ProductStatus.Approved)
                                 {
-                                    <span class="badge-approved">مقبول</span>
+                                    <span class="badge-approved">مقبول ومتاح</span>
                                 }
                                 else if (Model.Status == ProductStatus.Rejected)
                                 {
@@ -76,13 +133,78 @@
                         <form asp-action="Cancel" asp-route-id="@Model.ProductId" method="post">
                             @Html.AntiForgeryToken()
                             <button type="submit" class="btn btn-outline-danger btn-sm"
-                                    onclick="return confirm('هل أنت متأكد من إلغاء هذا التبرع؟')">
-                                إلغاء التبرع
+                                    onclick="return confirm('هل أنت متأكد من إلغاء هذا العرض؟')">
+                                إلغاء العرض
                             </button>
                         </form>
                     }
                 </div>
             </div>
         </div>
+
+        @if (isDirect && !Model.PharmacyId.HasValue && Model.Requests.Any())
+        {
+            <div class="dawy-card p-4">
+                <h5 class="fw-bold text-teal mb-3">طلبات التبادل المباشر الواردة (@Model.Requests.Count)</h5>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>المستفيد</th>
+                                <th>الكمية</th>
+                                <th>التوصيل</th>
+                                <th>الإجمالي والدفع</th>
+                                <th>الحالة</th>
+                                <th>إجراء</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var req in Model.Requests.OrderByDescending(r => r.RequestDate))
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="fw-bold">@req.Beneficiary?.FullName</div>
+                                        <small class="text-muted" dir="ltr">@req.Beneficiary?.PhoneNumber</small>
+                                    </td>
+                                    <td>@req.RequestedQuantity</td>
+                                    <td>
+                                        <div>@DeliveryMethods.GetLabel(req.DeliveryMethod)</div>
+                                        @if (!string.IsNullOrWhiteSpace(req.DeliveryAddress))
+                                        {
+                                            <small class="text-muted">@req.DeliveryAddress</small>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (req.FeeAmount <= 0)
+                                        {
+                                            <span class="badge bg-light text-dark border">مجاني</span>
+                                        }
+                                        else if (req.IsPaid)
+                                        {
+                                            <span class="badge-approved">@req.FeeAmount.ToString("0.00") ج.م (مدفوع)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge-pending">@req.FeeAmount.ToString("0.00") ج.م (بانتظار الدفع)</span>
+                                        }
+                                    </td>
+                                    <td>@req.Status</td>
+                                    <td>
+                                        @if (User.IsInRole(Roles.Donor) && req.CollectedAt == null && req.RejectionReason == null && req.Status != RequestStatus.Cancelled && (req.FeeAmount == 0 || req.IsPaid))
+                                        {
+                                            <form asp-action="ConfirmDirectDelivery" method="post">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="requestId" value="@req.RequestId" />
+                                                <button type="submit" class="btn btn-teal btn-sm">تأكيد التسليم</button>
+                                            </form>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
     </div>
 </div>

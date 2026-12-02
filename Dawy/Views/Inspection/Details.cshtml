@@ -33,8 +33,27 @@
                             <td class="fw-bold">@Model.ProductName</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">الفئة</th>
-                            <td>@Model.Category</td>
+                            <th class="bg-light">الفئة والتصنيف</th>
+                            <td>
+                                @Dawi.Models.MedicalCategories.Audiences.GetShortLabel(Model.TargetAudience) • @Model.Category
+                                @(!string.IsNullOrWhiteSpace(Model.SubCategory) ? $" / {Model.SubCategory}" : "")
+                            </td>
+                        </tr>
+                        <tr>
+                            <th class="bg-light">التسعير</th>
+                            <td>
+                                @if (Model.FinalBeneficiaryPrice <= 0)
+                                {
+                                    <span class="badge-approved">تبرع مجاني</span>
+                                }
+                                else
+                                {
+                                    <span class="small">
+                                        تكلفة الصيدلية: <strong>@Model.PharmacyPurchaseCost.ToString("0.00") ج.م</strong>
+                                        | سعر الصرف للمستفيد: <strong>@Model.FinalBeneficiaryPrice.ToString("0.00") ج.م</strong>
+                                    </span>
+                                }
+                            </td>
                         </tr>
                         <tr>
                             <th class="bg-light">الكمية المعلنة</th>

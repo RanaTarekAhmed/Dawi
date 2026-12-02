@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Dawi.Models;
 using Microsoft.AspNetCore.Http;
 
 namespace Dawi.ViewModels
@@ -10,16 +11,30 @@ namespace Dawi.ViewModels
 
         // للعرض فقط في الصفحة
         public string ProductName { get; set; } = string.Empty;
+        public string TargetAudience { get; set; } = MedicalCategories.Audiences.Human;
         public string Category { get; set; } = string.Empty;
+        public string? SubCategory { get; set; }
+        public string ListingFlow { get; set; } = ListingFlows.PharmacyMediated;
+        public bool RequiresPrescription { get; set; }
+        public decimal OriginalPharmacyPrice { get; set; }
+        public decimal FinalBeneficiaryPrice { get; set; }
+        public bool HasPharmacy { get; set; }
+        public string? PharmacyName { get; set; }
         public int AvailableQuantity { get; set; }
 
-        [Range(1, 1000, ErrorMessage = "Quantity must be at least 1.")]
+        [Range(1, 1000, ErrorMessage = "الكمية يجب أن تكون 1 على الأقل.")]
         public int Quantity { get; set; } = 1;
+
+        [Required]
+        public string DeliveryMethod { get; set; } = DeliveryMethods.PharmacyPickup;
+
+        [StringLength(300, ErrorMessage = "عنوان التوصيل يجب ألا يتجاوز 300 حرف.")]
+        public string? DeliveryAddress { get; set; }
 
         [Display(Name = "صورة الروشتة")]
         public IFormFile? PrescriptionImage { get; set; }
 
-        [Url(ErrorMessage = "The link is not valid.")]
+        [Url(ErrorMessage = "الرابط غير صالح.")]
         public string? PrescriptionImageUrl { get; set; }
     }
 }

@@ -161,11 +161,25 @@ namespace Dawi.Data
                 entity.HasKey(p => p.ProductId);
 
                 entity.Property(p => p.ProductName).IsRequired().HasMaxLength(200);
+                entity.Property(p => p.TargetAudience).IsRequired().HasMaxLength(30)
+                    .HasDefaultValue(MedicalCategories.Audiences.Human);
                 entity.Property(p => p.Category).IsRequired().HasMaxLength(100);
+                entity.Property(p => p.SubCategory).HasMaxLength(100);
+                entity.Property(p => p.ListingFlow).IsRequired().HasMaxLength(30)
+                    .HasDefaultValue(ListingFlows.PharmacyMediated);
+                entity.Property(p => p.OriginalPharmacyPrice).HasPrecision(18, 2);
+                entity.Property(p => p.SellerPrice).HasPrecision(18, 2);
+                entity.Property(p => p.ShippingFee).HasPrecision(18, 2);
+                entity.Property(p => p.PlatformFee).HasPrecision(18, 2);
+                entity.Property(p => p.PharmacyPurchaseCost).HasPrecision(18, 2);
+                entity.Property(p => p.FinalBeneficiaryPrice).HasPrecision(18, 2);
+                entity.Property(p => p.SellerPickupAddress).HasMaxLength(300);
                 entity.Property(p => p.Status).IsRequired().HasMaxLength(30);
                 entity.Property(p => p.ProductImageUrl).HasMaxLength(500);
                 entity.Property(p => p.RejectionReason).HasMaxLength(500);
                 entity.HasIndex(p => p.Status);
+                entity.HasIndex(p => new { p.TargetAudience, p.Category });
+                entity.HasIndex(p => p.ListingFlow);
                 entity.Property(p => p.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
                
 
@@ -191,6 +205,9 @@ namespace Dawi.Data
                 entity.Property(r => r.Status).IsRequired().HasMaxLength(30);
                 entity.Property(r => r.RejectionReason).HasMaxLength(500);
                 entity.Property(r => r.FeeAmount).HasPrecision(18, 2);
+                entity.Property(r => r.DeliveryMethod).IsRequired().HasMaxLength(30)
+                    .HasDefaultValue(DeliveryMethods.PharmacyPickup);
+                entity.Property(r => r.DeliveryAddress).HasMaxLength(300);
                 entity.Property(r => r.RequestDate).HasDefaultValueSql("GETUTCDATE()");
                 entity.ToTable(t => t.HasCheckConstraint("CK_Request_RequestedQuantity", "[RequestedQuantity] > 0"));
                 entity.HasIndex(r => new { r.BeneficiaryId, r.Status });

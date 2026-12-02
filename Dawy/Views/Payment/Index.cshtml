@@ -73,11 +73,12 @@
                 <tbody>
                     @foreach (var item in list)
                     {
+                        var isDirectNoPharmacy = item.Product != null && item.Product.ListingFlow == Dawi.Models.ListingFlows.DirectC2C && !item.Product.PharmacyId.HasValue;
                         var canPay = !item.IsPaid
                                      && item.RejectionReason == null
-                                     && item.CollectionDate != null
                                      && item.CollectedAt == null
-                                     && item.FeeAmount > 0;
+                                     && item.FeeAmount > 0
+                                     && (item.CollectionDate != null || isDirectNoPharmacy);
                         <tr>
                             <td class="fw-bold">@item.Product?.ProductName</td>
                             <td>@item.RequestedQuantity عبوة</td>
@@ -85,6 +86,10 @@
                                 @if (item.CollectionDate.HasValue)
                                 {
                                     <span dir="ltr">@item.CollectionDate.Value.ToString("yyyy/MM/dd HH:mm")</span>
+                                }
+                                else if (isDirectNoPharmacy)
+                                {
+                                    <span class="badge bg-teal-light text-teal">تبادل مباشر C2C</span>
                                 }
                                 else
                                 {

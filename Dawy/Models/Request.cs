@@ -19,6 +19,8 @@ namespace Dawi.Models
         public DateTime? CollectionDate { get; set; }
         public decimal FeeAmount { get; set; }
         public bool IsPaid { get; set; }
+        public string DeliveryMethod { get; set; } = DeliveryMethods.PharmacyPickup;
+        public string? DeliveryAddress { get; set; }
         public string? RejectionReason { get; set; }
 
         public DateTime? CollectedAt { get; set; }   // وقت الاستلام الفعلي

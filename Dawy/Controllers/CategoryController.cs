@@ -9,8 +9,6 @@ namespace Dawi.Controllers
     [AllowAnonymous]
     public class CategoryController : Controller
     {
-        private static readonly string[] DefaultCategories = { "أدوية", "مستلزمات طبية", "فيتامينات", "أجهزة طبية" };
-
         private readonly DawiContext _context;
 
         public CategoryController(DawiContext context)
@@ -20,30 +18,57 @@ namespace Dawi.Controllers
 
         // GET: /Category
         [HttpGet]
-        public async Task<IActionResult> Index(string? category, string? search, string? city, string? sortBy)
+        public async Task<IActionResult> Index(
+            string? audience,
+            string? category,
+            string? subCategory,
+            string? flow,
+            string? search,
+            string? city,
+            string? sortBy)
         {
             var today = DateOnly.FromDateTime(DateTime.Today);
 
-            var query = _context.Products
+            var baseQuery = _context.Products
                 .AsNoTracking()
                 .Include(p => p.Pharmacy)
                 .Where(p => p.Status == ProductStatus.Approved
                          && p.Quantity > 0
-                         && p.ExpiryDate >= today)
-                .AsQueryable();
+                         && p.ExpiryDate >= today);
+
+            var query = baseQuery.AsQueryable();
+
+            var normalizedAudience = MedicalCategories.Audiences.IsValid(audience) ? audience : null;
+            if (!string.IsNullOrWhiteSpace(normalizedAudience))
+            {
+                query = query.Where(p => p.TargetAudience == normalizedAudience);
+            }
 
             if (!string.IsNullOrWhiteSpace(category) && category != "الكل")
             {
                 query = query.Where(p => p.Category == category);
             }
 
+            if (!string.IsNullOrWhiteSpace(subCategory) && subCategory != "الكل")
+            {
+                query = query.Where(p => p.SubCategory == subCategory);
+            }
+
+            if (!string.IsNullOrWhiteSpace(flow) && ListingFlows.IsValid(flow))
+            {
+                query = query.Where(p => p.ListingFlow == flow);
+            }
+
             if (!string.IsNullOrWhiteSpace(search))
             {
                 var trimmedSearch = search.Trim();
-                query = query.Where(p => p.ProductName.Contains(trimmedSearch));
+                query = query.Where(p =>
+                    p.ProductName.Contains(trimmedSearch) ||
+                    p.Category.Contains(trimmedSearch) ||
+                    (p.SubCategory != null && p.SubCategory.Contains(trimmedSearch)));
             }
 
-            if (!string.IsNullOrWhiteSpace(city))
+            if (!string.IsNullOrWhiteSpace(city) && city != "الكل")
             {
                 var trimmedCity = city.Trim();
                 query = query.Where(p => p.Pharmacy != null && p.Pharmacy.City == trimmedCity);
@@ -53,17 +78,24 @@ namespace Dawi.Controllers
             {
                 "quantity" => query.OrderByDescending(p => p.Quantity),
                 "expiry" => query.OrderBy(p => p.ExpiryDate),
+                "price_asc" => query.OrderBy(p => p.FinalBeneficiaryPrice),
+                "price_desc" => query.OrderByDescending(p => p.FinalBeneficiaryPrice),
                 _ => query.OrderByDescending(p => p.CreatedAt)
             };
 
             var products = await query.ToListAsync();
 
-            var categoryCounts = await _context.Products
-                .AsNoTracking()
-                .Where(p => p.Status == ProductStatus.Approved && p.Quantity > 0 && p.ExpiryDate >= today)
+            var countQuery = string.IsNullOrWhiteSpace(normalizedAudience)
+                ? baseQuery
+                : baseQuery.Where(p => p.TargetAudience == normalizedAudience);
+
+            var categoryCounts = await countQuery
                 .GroupBy(p => p.Category)
                 .Select(g => new { Category = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(k => k.Category, v => v.Count);
+
+            var humanCount = await baseQuery.CountAsync(p => p.TargetAudience == MedicalCategories.Audiences.Human);
+            var vetCount = await baseQuery.CountAsync(p => p.TargetAudience == MedicalCategories.Audiences.Veterinary);
 
             var availableCities = await _context.Pharmacies
                 .AsNoTracking()
@@ -73,10 +105,19 @@ namespace Dawi.Controllers
                 .OrderBy(c => c)
                 .ToListAsync();
 
-            ViewBag.Categories = DefaultCategories;
+            ViewBag.Categories = MedicalCategories.GetByAudience(normalizedAudience);
+            ViewBag.SubCategories = !string.IsNullOrWhiteSpace(category)
+                ? MedicalCategories.GetSubCategories(normalizedAudience, category)
+                : Array.Empty<string>();
             ViewBag.CategoryCounts = categoryCounts;
+            ViewBag.HumanCount = humanCount;
+            ViewBag.VetCount = vetCount;
+            ViewBag.TotalAvailableCount = humanCount + vetCount;
             ViewBag.Cities = availableCities;
+            ViewBag.CurrentAudience = normalizedAudience;
             ViewBag.CurrentCategory = category;
+            ViewBag.CurrentSubCategory = subCategory;
+            ViewBag.CurrentFlow = flow;
             ViewBag.CurrentSearch = search;
             ViewBag.CurrentCity = city;
             ViewBag.CurrentSort = sortBy;
@@ -115,4 +156,3 @@ namespace Dawi.Controllers
         }
     }
 }
-

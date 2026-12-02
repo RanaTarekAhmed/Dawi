@@ -11,7 +11,6 @@
   <ItemGroup>
     <Compile Remove="Migrations\20261108165149_InitialCreate.cs" />
     <Compile Remove="Migrations\20261108165149_InitialCreate.Designer.cs" />
-    <Compile Remove="Models\Roles.cs" />
   </ItemGroup>
 
   <ItemGroup>

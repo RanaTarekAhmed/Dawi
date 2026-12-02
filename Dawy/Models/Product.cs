@@ -10,7 +10,19 @@ namespace Dawi.Models
         public User Donor { get; set; } = null!;
 
         public string ProductName { get; set; } = string.Empty;
+        public string TargetAudience { get; set; } = MedicalCategories.Audiences.Human;
         public string Category { get; set; } = string.Empty;
+        public string? SubCategory { get; set; }
+        public string ListingFlow { get; set; } = ListingFlows.PharmacyMediated;
+
+        public decimal OriginalPharmacyPrice { get; set; }
+        public decimal SellerPrice { get; set; }
+        public decimal ShippingFee { get; set; }
+        public decimal PlatformFee { get; set; }
+        public decimal PharmacyPurchaseCost { get; set; }
+        public decimal FinalBeneficiaryPrice { get; set; }
+        public string? SellerPickupAddress { get; set; }
+
         public int Quantity { get; set; }
         public DateOnly ExpiryDate { get; set; }
         public string? ProductImageUrl { get; set; }

@@ -1,97 +1,295 @@
 @model IEnumerable<Dawi.Models.Product>
+@using Dawi.Models
 @{
-    ViewData["Title"] = "المنتجات";
-    var categories = ViewBag.Categories as string[] ?? new[] { "أدوية", "مستلزمات طبية", "فيتامينات", "أجهزة طبية" };
+    ViewData["Title"] = "المنتجات الطبية";
+    var categories = ViewBag.Categories as IReadOnlyList<MedicalCategories.CategoryDefinition> ?? MedicalCategories.AllDefinitions;
+    var subCategories = ViewBag.SubCategories as IReadOnlyList<string> ?? Array.Empty<string>();
+    var categoryCounts = ViewBag.CategoryCounts as Dictionary<string, int> ?? new Dictionary<string, int>();
+    var cities = ViewBag.Cities as List<string> ?? new List<string>();
+
+    var currentAudience = ViewBag.CurrentAudience as string;
     var currentCategory = ViewBag.CurrentCategory as string;
+    var currentSubCategory = ViewBag.CurrentSubCategory as string;
+    var currentFlow = ViewBag.CurrentFlow as string;
     var currentSearch = ViewBag.CurrentSearch as string;
+    var currentCity = ViewBag.CurrentCity as string;
     var currentSort = ViewBag.CurrentSort as string;
+
+    var humanCount = (int)(ViewBag.HumanCount ?? 0);
+    var vetCount = (int)(ViewBag.VetCount ?? 0);
+    var totalCount = (int)(ViewBag.TotalAvailableCount ?? 0);
 }
 
-<div class="row g-4">
-    <!-- القائمة الجانبية للتصفية (على اليمين كما في الصورة) -->
-    <div class="col-lg-3">
-        <div class="dawy-card p-4">
-            <h5 class="fw-bold mb-4 text-teal">تصفية النتائج</h5>
-            <form method="get" asp-action="Index">
-                <div class="mb-4">
-                    <h6 class="fw-bold mb-3">الفئات</h6>
-                    <div class="form-check mb-2">
-                        <input class="form-check-input" type="radio" name="category" value="الكل" id="cat_all"
-                               checked="@(string.IsNullOrEmpty(currentCategory) || currentCategory == "الكل")" onchange="this.form.submit()">
-                        <label class="form-check-label" for="cat_all">الكل</label>
-                    </div>
-                    @foreach (var cat in categories)
-                    {
-                        <div class="form-check mb-2">
-                            <input class="form-check-input" type="radio" name="category" value="@cat" id="cat_@cat"
-                                   checked="@(currentCategory == cat)" onchange="this.form.submit()">
-                            <label class="form-check-label" for="cat_@cat">@cat</label>
-                        </div>
-                    }
-                </div>
+<style>
+    .gate-card {
+        border: 1.5px solid var(--dawy-border);
+        border-radius: 16px;
+        background: var(--dawy-surface);
+        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        text-decoration: none;
+        color: var(--dawy-text);
+    }
+    .gate-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--dawy-teal);
+        color: var(--dawy-text);
+        box-shadow: var(--dawy-shadow);
+    }
+    .gate-card.active {
+        border-color: var(--dawy-teal);
+        background: var(--dawy-teal-light);
+    }
+    .gate-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        background: var(--dawy-teal-solid);
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.6rem;
+        flex: 0 0 auto;
+    }
+    .audience-pill {
+        border-radius: 999px;
+        font-weight: 600;
+    }
+</style>
 
-                <div class="mb-4">
-                    <h6 class="fw-bold mb-3">الحالة</h6>
-                    <div class="form-check mb-2">
-                        <input class="form-check-input" type="checkbox" checked disabled>
-                        <label class="form-check-label">متوفر</label>
-                    </div>
-                    <div class="form-check mb-2">
-                        <input class="form-check-input" type="checkbox" disabled>
-                        <label class="form-check-label text-muted">قيد المراجعة</label>
-                    </div>
-                </div>
-
-                <div class="mb-3">
-                    <h6 class="fw-bold mb-3">الترتيب حسب</h6>
-                    <div class="form-check mb-2">
-                        <input class="form-check-input" type="radio" name="sortBy" value="quantity" id="sort_qty"
-                               checked="@(currentSort == "quantity")" onchange="this.form.submit()">
-                        <label class="form-check-label" for="sort_qty">الأكثر توفراً</label>
-                    </div>
-                    <div class="form-check mb-2">
-                        <input class="form-check-input" type="radio" name="sortBy" value="" id="sort_new"
-                               checked="@(string.IsNullOrEmpty(currentSort))" onchange="this.form.submit()">
-                        <label class="form-check-label" for="sort_new">الأحدث</label>
-                    </div>
-                </div>
-            </form>
+<div dir="rtl">
+    <!-- بوابة الاختيار الرئيسية: بشري / بيطري + مبدّل سريع -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h3 class="fw-bold text-teal mb-1">كتالوج الأدوية والمستلزمات الطبية</h3>
+            <p class="text-muted small mb-0">اختر القسم المطلوب (بشري أو بيطري) وتصفح الأصناف المتاحة</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-action="Index" asp-route-audience=""
+               class="btn btn-sm audience-pill @(string.IsNullOrEmpty(currentAudience) ? "btn-teal" : "btn-outline-teal")">
+                الكل (@totalCount)
+            </a>
+            <a asp-action="Index" asp-route-audience="@MedicalCategories.Audiences.Human"
+               class="btn btn-sm audience-pill @(currentAudience == MedicalCategories.Audiences.Human ? "btn-teal" : "btn-outline-teal")">
+                <i class="bi bi-person-heart me-1"></i> بشري (@humanCount)
+            </a>
+            <a asp-action="Index" asp-route-audience="@MedicalCategories.Audiences.Veterinary"
+               class="btn btn-sm audience-pill @(currentAudience == MedicalCategories.Audiences.Veterinary ? "btn-teal" : "btn-outline-teal")">
+                <i class="bi bi-heart-pulse me-1"></i> بيطري (@vetCount)
+            </a>
         </div>
     </div>
 
-    <!-- قائمة المنتجات وشريط البحث (على اليسار) -->
-    <div class="col-lg-9">
-        <form method="get" asp-action="Index" class="mb-4">
-            <input type="hidden" name="category" value="@currentCategory" />
-            <div class="input-group input-group-lg shadow-sm rounded-3 overflow-hidden">
-                <input type="text" name="search" value="@currentSearch" class="form-control border-0" placeholder="ابحث عن اسم الدواء (مثال: باراسيتامول، فيتامين د)..." />
-                <button class="btn btn-teal px-4" type="submit"><i class="bi bi-search"></i></button>
-            </div>
-        </form>
-
-        <div class="d-flex flex-column gap-3">
-            @foreach (var item in Model)
-            {
-                <div class="dawy-card p-3 px-4">
-                    <div class="row align-items-center">
-                        <div class="col-md-7 d-flex align-items-center gap-3">
-                            <div class="bg-teal-light text-teal rounded-3 d-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
-                                <i class="bi bi-capsule-pill fs-2"></i>
-                            </div>
-                            <div>
-                                <h5 class="fw-bold mb-1">@item.ProductName</h5>
-                                <div class="text-muted small mb-1">@item.Category @(item.Pharmacy != null ? $"• {item.Pharmacy.PharmacyName}" : "")</div>
-                                <span class="text-teal fw-bold small">متوفر - @item.Quantity عبوة</span>
-                            </div>
-                        </div>
-                        <div class="col-md-5 d-flex justify-content-md-end gap-2 mt-3 mt-md-0">
-                            <a asp-action="Details" asp-route-id="@item.ProductId" class="btn btn-light border px-4">تفاصيل</a>
-                            <a asp-controller="Request" asp-action="Create" asp-route-productId="@item.ProductId" class="btn btn-teal px-4">طلب</a>
-                        </div>
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <a asp-action="Index"
+               asp-route-audience="@MedicalCategories.Audiences.Human"
+               class="gate-card p-3 p-md-4 d-flex align-items-center justify-content-between gap-3 @(currentAudience == MedicalCategories.Audiences.Human ? "active" : "")">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="gate-icon">
+                        <i class="bi bi-person-heart"></i>
                     </div>
+                    <div>
+                        <h5 class="fw-bold mb-1">علاج بشري ومستلزمات طبية</h5>
+                        <div class="small text-muted">أدوية الأمراض المزمنة، المسكنات، الفيتامينات، والأجهزة الطبية</div>
+                    </div>
+                </div>
+                <span class="badge bg-teal-light text-teal fs-6">@humanCount</span>
+            </a>
+        </div>
+        <div class="col-md-6">
+            <a asp-action="Index"
+               asp-route-audience="@MedicalCategories.Audiences.Veterinary"
+               class="gate-card p-3 p-md-4 d-flex align-items-center justify-content-between gap-3 @(currentAudience == MedicalCategories.Audiences.Veterinary ? "active" : "")">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="gate-icon">
+                        <i class="bi bi-heart-pulse"></i>
+                    </div>
+                    <div>
+                        <h5 class="fw-bold mb-1">علاج بيطري ورعاية حيوانات</h5>
+                        <div class="small text-muted">أدوية ومضادات بيطرية، مكملات، ومستلزمات وأجهزة بيطرية</div>
+                    </div>
+                </div>
+                <span class="badge bg-teal-light text-teal fs-6">@vetCount</span>
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- القائمة الجانبية للتصفية -->
+        <div class="col-lg-3">
+            <div class="dawy-card p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0 text-teal">تصفية النتائج</h5>
+                    <a asp-action="Index" asp-route-audience="@currentAudience" class="small text-decoration-none text-muted">إعادة ضبط</a>
+                </div>
+
+                <form method="get" asp-action="Index">
+                    <input type="hidden" name="audience" value="@currentAudience" />
+                    <input type="hidden" name="search" value="@currentSearch" />
+
+                    <div class="mb-4">
+                        <h6 class="fw-bold mb-2">التصنيفات</h6>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="category" value="الكل" id="cat_all"
+                                   checked="@(string.IsNullOrEmpty(currentCategory) || currentCategory == "الكل")" onchange="this.form.submit()">
+                            <label class="form-check-label small" for="cat_all">كل التصنيفات</label>
+                        </div>
+                        @for (int idx = 0; idx < categories.Count; idx++)
+                        {
+                            var cat = categories[idx];
+                            var count = categoryCounts.GetValueOrDefault(cat.Name, 0);
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="radio" name="category" value="@cat.Name" id="cat_@idx"
+                                       checked="@(currentCategory == cat.Name)" onchange="this.form.submit()">
+                                <label class="form-check-label small d-flex justify-content-between" for="cat_@idx">
+                                    <span>@cat.Name</span>
+                                    <span class="text-muted">(@count)</span>
+                                </label>
+                            </div>
+                        }
+                    </div>
+
+                    @if (subCategories.Any())
+                    {
+                        <div class="mb-4">
+                            <h6 class="fw-bold mb-2">التصنيف الفرعي</h6>
+                            <select name="subCategory" class="form-select form-select-sm" onchange="this.form.submit()">
+                                <option value="الكل">كل التخصصات الفرعية</option>
+                                @foreach (var sub in subCategories)
+                                {
+                                    <option value="@sub" selected="@(currentSubCategory == sub)">@sub</option>
+                                }
+                            </select>
+                        </div>
+                    }
+
+                    <div class="mb-4">
+                        <h6 class="fw-bold mb-2">مسار التوفير</h6>
+                        <select name="flow" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="">كل المسارات</option>
+                            <option value="@ListingFlows.PharmacyMediated" selected="@(currentFlow == ListingFlows.PharmacyMediated)">عبر صيدلية معتمدة</option>
+                            <option value="@ListingFlows.DirectC2C" selected="@(currentFlow == ListingFlows.DirectC2C)">تبادل مباشر (C2C)</option>
+                        </select>
+                    </div>
+
+                    @if (cities.Any())
+                    {
+                        <div class="mb-4">
+                            <h6 class="fw-bold mb-2">المدينة</h6>
+                            <select name="city" class="form-select form-select-sm" onchange="this.form.submit()">
+                                <option value="الكل">كل المدن</option>
+                                @foreach (var c in cities)
+                                {
+                                    <option value="@c" selected="@(currentCity == c)">@c</option>
+                                }
+                            </select>
+                        </div>
+                    }
+
+                    <div class="mb-2">
+                        <h6 class="fw-bold mb-2">الترتيب حسب</h6>
+                        <select name="sortBy" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="" selected="@(string.IsNullOrEmpty(currentSort))">الأحدث</option>
+                            <option value="quantity" selected="@(currentSort == "quantity")">الأكثر توفراً</option>
+                            <option value="expiry" selected="@(currentSort == "expiry")">الأقرب انتهاءً</option>
+                            <option value="price_asc" selected="@(currentSort == "price_asc")">الأقل سعراً</option>
+                            <option value="price_desc" selected="@(currentSort == "price_desc")">الأعلى سعراً</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- قائمة المنتجات وشريط البحث -->
+        <div class="col-lg-9">
+            <form method="get" asp-action="Index" class="mb-4">
+                <input type="hidden" name="audience" value="@currentAudience" />
+                <input type="hidden" name="category" value="@currentCategory" />
+                <input type="hidden" name="subCategory" value="@currentSubCategory" />
+                <input type="hidden" name="flow" value="@currentFlow" />
+                <input type="hidden" name="city" value="@currentCity" />
+                <input type="hidden" name="sortBy" value="@currentSort" />
+                <div class="input-group input-group-lg shadow-sm rounded-3 overflow-hidden">
+                    <input type="text" name="search" value="@currentSearch" class="form-control border-0" placeholder="ابحث عن اسم الدواء أو الجهاز أو التخصص..." />
+                    <button class="btn btn-teal px-4" type="submit" aria-label="بحث"><i class="bi bi-search"></i></button>
+                </div>
+            </form>
+
+            @if (!Model.Any())
+            {
+                <div class="dawy-card p-5 text-center text-muted">
+                    <i class="bi bi-capsule fs-1 d-block mb-2 text-teal"></i>
+                    لا توجد منتجات متاحة تطابق معايير البحث الحالية.
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var item in Model)
+                    {
+                        var isDirect = item.ListingFlow == ListingFlows.DirectC2C;
+                        var showSavings = isDirect && item.OriginalPharmacyPrice > 0 && item.FinalBeneficiaryPrice > 0 && item.FinalBeneficiaryPrice < item.OriginalPharmacyPrice;
+                        var savingsPercent = showSavings
+                            ? (int)Math.Round((item.OriginalPharmacyPrice - item.FinalBeneficiaryPrice) / item.OriginalPharmacyPrice * 100m, 0, MidpointRounding.AwayFromZero)
+                            : 0;
+
+                        <div class="dawy-card p-3 px-4">
+                            <div class="row align-items-center g-3">
+                                <div class="col-md-7 d-flex align-items-center gap-3">
+                                    <div class="bg-teal-light text-teal rounded-3 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 64px; height: 64px;">
+                                        <i class="bi @(isDirect ? "bi-heart-pulse" : "bi-capsule-pill") fs-2"></i>
+                                    </div>
+                                    <div>
+                                        <div class="d-flex flex-wrap gap-1 mb-1">
+                                            <span class="badge bg-teal-light text-teal">@MedicalCategories.Audiences.GetShortLabel(item.TargetAudience)</span>
+                                            <span class="badge @(isDirect ? "bg-success" : "bg-secondary")">@ListingFlows.GetLabel(item.ListingFlow)</span>
+                                            @if (showSavings && savingsPercent > 0)
+                                            {
+                                                <span class="badge bg-success">وفر @savingsPercent% عن السوق</span>
+                                            }
+                                        </div>
+                                        <h5 class="fw-bold mb-1">@item.ProductName</h5>
+                                        <div class="text-muted small mb-1">
+                                            @item.Category
+                                            @(!string.IsNullOrWhiteSpace(item.SubCategory) ? $" / {item.SubCategory}" : "")
+                                            @(item.Pharmacy != null ? $" • {item.Pharmacy.PharmacyName}" : " • توصيل مباشر C2C")
+                                        </div>
+                                        <div class="d-flex flex-wrap align-items-center gap-3 small">
+                                            <span class="text-teal fw-bold">متوفر - @item.Quantity عبوة</span>
+                                            @if (item.FinalBeneficiaryPrice <= 0)
+                                            {
+                                                <span class="badge-approved py-1 px-2">مجاني</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="fw-bold text-teal">
+                                                    @item.FinalBeneficiaryPrice.ToString("0.00") ج.م
+                                                    @if (showSavings)
+                                                    {
+                                                        <del class="text-muted fw-normal ms-1">@item.OriginalPharmacyPrice.ToString("0.00") ج.م</del>
+                                                    }
+                                                </span>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-5 d-flex justify-content-md-end gap-2">
+                                    <a asp-action="Details" asp-route-id="@item.ProductId" class="btn btn-outline-teal px-4">تفاصيل</a>
+                                    @if (User.IsInRole(Roles.Beneficiary))
+                                    {
+                                        <a asp-controller="Request" asp-action="Create" asp-route-productId="@item.ProductId" class="btn btn-teal px-4">طلب</a>
+                                    }
+                                    else if (User.Identity?.IsAuthenticated != true)
+                                    {
+                                        <a asp-controller="Account" asp-action="Login" class="btn btn-teal px-4">طلب</a>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
                 </div>
             }
         </div>
     </div>
 </div>
-
