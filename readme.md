@@ -209,8 +209,8 @@ With `Email:Provider = Smtp` but empty SMTP values (or `Email:Provider = Console
 
 ## 🏢 Organization, Supervision & Team
 
-- **Organization:** YAT Learning center
-- **Instructor:** Eng. Ayed Ali
+- **Organization:** YAT Learning solution https://www.yatlearning.com/
+- **Instructor:** Eng. Ayed Ali https://www.linkedin.com/in/ayed-ali/
 
 ### Team Members
 - Keroles Aziz
