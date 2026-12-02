@@ -15,12 +15,19 @@
     <tr>
         <td>
             <strong>@p.ProductName</strong>
-            <small class="d-block text-muted">الفئة: @p.Category</small>
+            <small class="d-block text-muted">
+                @Dawi.Models.MedicalCategories.Audiences.GetShortLabel(p.TargetAudience) • @p.Category
+                @(!string.IsNullOrWhiteSpace(p.SubCategory) ? $" / {p.SubCategory}" : "")
+            </small>
+            <small class="d-block text-muted">
+                المسار: @Dawi.Models.ListingFlows.GetLabel(p.ListingFlow)
+                | للمستفيد: @(p.FinalBeneficiaryPrice <= 0 ? "مجاني" : $"{p.FinalBeneficiaryPrice:0.00} ج.م")
+            </small>
             <small class="d-block text-muted">انتهاء: @p.ExpiryDate</small>
             @if(!string.IsNullOrEmpty(p.ProductImageUrl)){<a href="@p.ProductImageUrl" target="_blank" rel="noopener" class="small">صورة العبوة</a>}
         </td>
         <td>@p.Donor?.FullName</td>
-        <td>@(p.Pharmacy?.PharmacyName ?? "—")</td>
+        <td>@(p.Pharmacy?.PharmacyName ?? "مباشر C2C")</td>
         <td>@p.Quantity</td>
         <td>
             @if(p.Status == Dawi.Models.ProductStatus.AdminPending){<span class="badge bg-warning text-dark">بانتظار مراجعة الإدارة</span>}
@@ -34,7 +41,7 @@
             @if(p.Status == Dawi.Models.ProductStatus.AdminPending)
             {
                 <div class="d-flex flex-column gap-2">
-                    <form asp-action="ModerateProduct" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.ProductId"/><input type="hidden" name="status" value="@Dawi.Models.ProductStatus.Approved"/><button class="btn btn-sm btn-success">قبول وإرسال للصيدلية</button></form>
+                    <form asp-action="ModerateProduct" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.ProductId"/><input type="hidden" name="status" value="@Dawi.Models.ProductStatus.Approved"/><button class="btn btn-sm btn-success">@(p.ListingFlow == Dawi.Models.ListingFlows.DirectC2C && !p.PharmacyId.HasValue ? "اعتماد ونشر مباشر" : "قبول وإرسال للصيدلية")</button></form>
                     <form asp-action="ModerateProduct" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.ProductId"/><input type="hidden" name="status" value="@Dawi.Models.ProductStatus.Rejected"/><input name="reason" class="form-control form-control-sm mb-1" placeholder="سبب الرفض (اختياري)"/><button class="btn btn-sm btn-outline-danger">رفض</button></form>
                 </div>
             }

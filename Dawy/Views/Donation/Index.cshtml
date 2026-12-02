@@ -101,8 +101,20 @@
                                 @foreach (var item in Model)
                                 {
                                     <tr>
-                                        <td class="fw-bold">@item.ProductName</td>
-                                        <td>@item.Quantity عبوة</td>
+                                        <td>
+                                            <a asp-action="Details" asp-route-id="@item.ProductId" class="fw-bold text-decoration-none text-teal">
+                                                @item.ProductName
+                                            </a>
+                                            <small class="d-block text-muted">
+                                                @Dawi.Models.MedicalCategories.Audiences.GetShortLabel(item.TargetAudience) • @item.Category
+                                            </small>
+                                        </td>
+                                        <td>
+                                            @item.Quantity عبوة
+                                            <small class="d-block text-muted">
+                                                @(item.FinalBeneficiaryPrice <= 0 ? "مجاني" : $"{item.FinalBeneficiaryPrice:0.00} ج.م")
+                                            </small>
+                                        </td>
                                         <td>
                                             @if (item.Status == "Approved" || item.Status == "مقبول")
                                             {

@@ -47,6 +47,7 @@
                                 <td class="text-muted">@item.CreatedAt.ToString("yyyy/MM/dd")</td>
                                 <td class="text-center">
                                     <div class="d-inline-flex gap-2">
+                                        <a asp-action="Details" asp-route-id="@item.ProductId" class="btn btn-outline-teal btn-sm px-3">تفاصيل</a>
                                         <form asp-action="Approve" asp-route-id="@item.ProductId" method="post" class="d-inline">
                                             @Html.AntiForgeryToken()
                                             <button type="submit" class="btn btn-teal btn-sm px-3">قبول</button>

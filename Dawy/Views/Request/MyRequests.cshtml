@@ -29,9 +29,11 @@
             <table class="table table-striped table-hover align-middle">
                 <thead class="table-dark">
                     <tr>
-                        <th>الدواء</th>
-                        <th>الصيدلية</th>
+                        <th>الدواء / المنتج</th>
+                        <th>الصيدلية / المسار</th>
                         <th>الكمية</th>
+                        <th>الإجمالي</th>
+                        <th>التوصيل</th>
                         <th>تاريخ الطلب</th>
                         <th>الحالة</th>
                         <th>سبب الرفض</th>
@@ -43,8 +45,24 @@
                     {
                         <tr>
                             <td>@req.Product?.ProductName</td>
-                            <td>@req.Product?.Pharmacy?.PharmacyName</td>
+                            <td>@(req.Product?.Pharmacy?.PharmacyName ?? "توصيل مباشر C2C")</td>
                             <td>@req.RequestedQuantity</td>
+                            <td class="fw-bold text-teal">
+                                @(req.FeeAmount <= 0 ? "مجاني" : $"{req.FeeAmount:0.00} ج.م")
+                                @if (req.FeeAmount > 0)
+                                {
+                                    <small class="d-block @(req.IsPaid ? "text-success" : "text-warning")">
+                                        @(req.IsPaid ? "مدفوع" : "غير مدفوع")
+                                    </small>
+                                }
+                            </td>
+                            <td>
+                                <div>@Dawi.Models.DeliveryMethods.GetLabel(req.DeliveryMethod)</div>
+                                @if (!string.IsNullOrWhiteSpace(req.DeliveryAddress))
+                                {
+                                    <small class="text-muted">@req.DeliveryAddress</small>
+                                }
+                            </td>
                             <td>@req.RequestDate.ToString("yyyy-MM-dd")</td>
                             <td>
                                 <span class="badge bg-@(req.Status.ToString() switch

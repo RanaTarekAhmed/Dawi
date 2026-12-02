@@ -38,52 +38,219 @@ namespace Dawi.Data
 
             context.SaveChanges();
 
-            var pharmacy = context.Pharmacies.FirstOrDefault(p => p.PharmacistId == pharmacist.UserId);
-            if (pharmacy == null)
+            var pharmacySeeds = new[]
             {
-                pharmacy = new Pharmacy
+                new
                 {
-                    PharmacyName = "صيدلية داوي التجريبية",
-                    Address = "شارع النيل",
+                    Name = "صيدلية داوي التجريبية",
+                    Address = "شارع النيل، وسط البلد",
                     City = "القاهرة",
-                    PhoneNumber = "01000000002",
-                    PharmacistId = pharmacist.UserId,
-                    IsVerified = true,
-                    RegistrationStatus = PharmacyRegistrationStatus.Approved,
-                    ReviewedAt = DateTime.UtcNow
-                };
-                context.Pharmacies.Add(pharmacy);
-                context.SaveChanges();
+                    Phone = "01000000002",
+                    Lat = 30.0444,
+                    Lng = 31.2357
+                },
+                new
+                {
+                    Name = "صيدلية الشفاء — مدينة نصر",
+                    Address = "42 شارع عباس العقاد، مدينة نصر",
+                    City = "القاهرة",
+                    Phone = "01012345601",
+                    Lat = 30.0561,
+                    Lng = 31.3396
+                },
+                new
+                {
+                    Name = "صيدلية النور — المعادي",
+                    Address = "18 شارع 9، المعادي",
+                    City = "القاهرة",
+                    Phone = "01012345602",
+                    Lat = 29.9602,
+                    Lng = 31.2569
+                },
+                new
+                {
+                    Name = "صيدلية الحياة — مصر الجديدة",
+                    Address = "7 ميدان روكسي، مصر الجديدة",
+                    City = "القاهرة",
+                    Phone = "01012345603",
+                    Lat = 30.0910,
+                    Lng = 31.3189
+                }
+            };
+
+            Pharmacy? mainPharmacy = null;
+            var seededPharmacies = new List<Pharmacy>();
+
+            foreach (var seed in pharmacySeeds)
+            {
+                var existing = context.Pharmacies.FirstOrDefault(p => p.PharmacyName == seed.Name);
+                if (existing == null)
+                {
+                    existing = new Pharmacy
+                    {
+                        PharmacyName = seed.Name,
+                        Address = seed.Address,
+                        City = seed.City,
+                        PhoneNumber = seed.Phone,
+                        Latitude = seed.Lat,
+                        Longitude = seed.Lng,
+                        PharmacistId = pharmacist.UserId,
+                        IsVerified = true,
+                        RegistrationStatus = PharmacyRegistrationStatus.Approved,
+                        ReviewedAt = DateTime.UtcNow
+                    };
+                    context.Pharmacies.Add(existing);
+                }
+                else
+                {
+                    if (!existing.Latitude.HasValue || !existing.Longitude.HasValue)
+                    {
+                        existing.Latitude = seed.Lat;
+                        existing.Longitude = seed.Lng;
+                    }
+                }
+
+                seededPharmacies.Add(existing);
+                mainPharmacy ??= existing;
             }
+
+            context.SaveChanges();
+
+            var donor = context.Users.First(u => u.Email == "donor.demo@dawi.com");
+            var nasrCityPharmacy = seededPharmacies.ElementAtOrDefault(1) ?? mainPharmacy!;
+            var maadiPharmacy = seededPharmacies.ElementAtOrDefault(2) ?? mainPharmacy!;
+            var heliopolisPharmacy = seededPharmacies.ElementAtOrDefault(3) ?? mainPharmacy!;
 
             if (!context.Products.Any())
             {
-                var donor = context.Users.First(u => u.Email == "donor.demo@dawi.com");
                 context.Products.AddRange(
                     new Product
                     {
                         DonorId = donor.UserId,
-                        ProductName = "باراسيتامول",
-                        Category = "أدوية",
+                        ProductName = "باراسيتامول 500 مجم",
+                        TargetAudience = MedicalCategories.Audiences.Human,
+                        Category = "مسكنات وخافضات حرارة",
+                        ListingFlow = ListingFlows.PharmacyMediated,
+                        OriginalPharmacyPrice = 35m,
+                        SellerPrice = 0m,
+                        ShippingFee = 0m,
+                        PlatformFee = 0m,
+                        PharmacyPurchaseCost = 0m,
+                        FinalBeneficiaryPrice = 0m,
                         Quantity = 20,
                         ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddYears(1)),
                         Status = ProductStatus.Approved,
-                        PharmacyId = pharmacy.PharmacyId,
+                        PharmacyId = mainPharmacy!.PharmacyId,
                         CreatedAt = DateTime.UtcNow
                     },
                     new Product
                     {
                         DonorId = donor.UserId,
-                        ProductName = "جهاز قياس ضغط",
-                        Category = "أجهزة طبية",
+                        ProductName = "كونكور 5 مجم (علاج الضغط)",
+                        TargetAudience = MedicalCategories.Audiences.Human,
+                        Category = "أدوية حسب الأمراض",
+                        SubCategory = "أمراض مزمنة (ضغط / سكر / قلب)",
+                        ListingFlow = ListingFlows.PharmacyMediated,
+                        OriginalPharmacyPrice = 100m,
+                        SellerPrice = 30m,
+                        ShippingFee = 5m,
+                        PlatformFee = 5m,
+                        PharmacyPurchaseCost = 40m,
+                        FinalBeneficiaryPrice = 100m,
+                        SellerPickupAddress = "شارع التسعين، التجمع الخامس، القاهرة",
+                        Quantity = 10,
+                        ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddMonths(10)),
+                        Status = ProductStatus.Approved,
+                        PharmacyId = nasrCityPharmacy.PharmacyId,
+                        CreatedAt = DateTime.UtcNow
+                    },
+                    new Product
+                    {
+                        DonorId = donor.UserId,
+                        ProductName = "فيتامين د3 1000 وحدة",
+                        TargetAudience = MedicalCategories.Audiences.Human,
+                        Category = "فيتامينات ومكملات غذائية",
+                        ListingFlow = ListingFlows.PharmacyMediated,
+                        OriginalPharmacyPrice = 90m,
+                        SellerPrice = 0m,
+                        ShippingFee = 0m,
+                        PlatformFee = 0m,
+                        PharmacyPurchaseCost = 0m,
+                        FinalBeneficiaryPrice = 0m,
+                        Quantity = 12,
+                        ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddMonths(14)),
+                        Status = ProductStatus.Approved,
+                        PharmacyId = maadiPharmacy.PharmacyId,
+                        CreatedAt = DateTime.UtcNow
+                    },
+                    new Product
+                    {
+                        DonorId = donor.UserId,
+                        ProductName = "جهاز قياس ضغط ديجيتال أومرون",
+                        TargetAudience = MedicalCategories.Audiences.Human,
+                        Category = "مستلزمات وأجهزة طبية",
+                        ListingFlow = ListingFlows.DirectC2C,
+                        OriginalPharmacyPrice = 500m,
+                        SellerPrice = 250m,
+                        ShippingFee = 100m,
+                        PlatformFee = 50m,
+                        PharmacyPurchaseCost = 0m,
+                        FinalBeneficiaryPrice = 400m,
+                        SellerPickupAddress = "ميدان الإسماعيلية، مصر الجديدة، القاهرة",
                         Quantity = 3,
                         ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddYears(2)),
                         Status = ProductStatus.Approved,
-                        PharmacyId = pharmacy.PharmacyId,
+                        PharmacyId = null,
                         CreatedAt = DateTime.UtcNow
                     });
-                context.SaveChanges();
             }
+
+            if (!context.Products.Any(p => p.TargetAudience == MedicalCategories.Audiences.Veterinary))
+            {
+                context.Products.AddRange(
+                    new Product
+                    {
+                        DonorId = donor.UserId,
+                        ProductName = "أموكسيسيلين بيطري واسع المجال",
+                        TargetAudience = MedicalCategories.Audiences.Veterinary,
+                        Category = "مضادات حيوية ومسكنات بيطرية",
+                        ListingFlow = ListingFlows.PharmacyMediated,
+                        OriginalPharmacyPrice = 100m,
+                        SellerPrice = 30m,
+                        ShippingFee = 5m,
+                        PlatformFee = 5m,
+                        PharmacyPurchaseCost = 40m,
+                        FinalBeneficiaryPrice = 100m,
+                        SellerPickupAddress = "شارع مصطفى النحاس، مدينة نصر، القاهرة",
+                        Quantity = 8,
+                        ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddMonths(9)),
+                        Status = ProductStatus.Approved,
+                        PharmacyId = heliopolisPharmacy.PharmacyId,
+                        CreatedAt = DateTime.UtcNow
+                    },
+                    new Product
+                    {
+                        DonorId = donor.UserId,
+                        ProductName = "جهاز قياس حرارة بيطري رقمي",
+                        TargetAudience = MedicalCategories.Audiences.Veterinary,
+                        Category = "مستلزمات وأجهزة بيطرية",
+                        ListingFlow = ListingFlows.DirectC2C,
+                        OriginalPharmacyPrice = 200m,
+                        SellerPrice = 100m,
+                        ShippingFee = 40m,
+                        PlatformFee = 20m,
+                        PharmacyPurchaseCost = 0m,
+                        FinalBeneficiaryPrice = 160m,
+                        SellerPickupAddress = "شارع 9، المعادي، القاهرة",
+                        Quantity = 4,
+                        ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddYears(2)),
+                        Status = ProductStatus.Approved,
+                        PharmacyId = null,
+                        CreatedAt = DateTime.UtcNow
+                    });
+            }
+
+            context.SaveChanges();
         }
 
         private static User CreateUser(IPasswordHasher<User> passwordHasher, string fullName, string email,

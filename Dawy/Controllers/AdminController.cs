@@ -309,23 +309,48 @@ namespace Dawi.Controllers
 
             if (status == ProductStatus.Approved)
             {
-                product.Status = ProductStatus.Pending;
+                var isDirectWithoutPharmacy = product.ListingFlow == ListingFlows.DirectC2C && !product.PharmacyId.HasValue;
                 product.RejectionReason = null;
 
-                await WriteAuditAsync("AdminDonationApproved", nameof(Product), id,
-                    $"Sent to pharmacy for inspection: {product.Pharmacy?.PharmacyName ?? "—"}");
+                if (isDirectWithoutPharmacy)
+                {
+                    product.Status = ProductStatus.Approved;
 
-                var pharmacistId = product.Pharmacy?.PharmacistId;
-                if (pharmacistId.HasValue)
-                    await NotifyAsync(pharmacistId.Value, "تبرع جديد بانتظار الفحص",
-                        $"اجتاز تبرع '{product.ProductName}' المراجعة الإدارية وهو بانتظار فحصك في الصيدلية.",
-                        "/Inspection");
+                    await WriteAuditAsync("AdminDirectListingApproved", nameof(Product), id,
+                        $"Direct C2C listing approved directly for catalog: {product.ProductName}");
 
-                await NotifyAsync(product.DonorId, "تحديث حالة التبرع",
-                    $"تمت المراجعة الإدارية لتبرعك '{product.ProductName}' وهو الآن بانتظار فحص الصيدلية.",
-                    "/Donation");
+                    await NotifyAsync(product.DonorId, "تم اعتماد ونشر عرضك",
+                        $"تمت مراجعة واعتماد عرضك المباشر '{product.ProductName}' وأصبح متاحاً للمستفيدين الآن.",
+                        "/Donation");
 
-                TempData["Success"] = "تمت المراجعة الإدارية وإرسال التبرع للصيدلية لفحصه.";
+                    await Dawi.Services.NotificationService.NotifyRoleAsync(
+                        _context,
+                        Roles.Beneficiary,
+                        "مستلزم/جهاز طبي متاح الآن",
+                        $"أصبح '{product.ProductName}' متاحاً للتبادل المباشر بكمية {product.Quantity}.",
+                        $"/Category/Details/{product.ProductId}");
+
+                    TempData["Success"] = "تم اعتماد العرض المباشر (C2C) ونشره في الكتالوج.";
+                }
+                else
+                {
+                    product.Status = ProductStatus.Pending;
+
+                    await WriteAuditAsync("AdminDonationApproved", nameof(Product), id,
+                        $"Sent to pharmacy for inspection: {product.Pharmacy?.PharmacyName ?? "—"}");
+
+                    var pharmacistId = product.Pharmacy?.PharmacistId;
+                    if (pharmacistId.HasValue)
+                        await NotifyAsync(pharmacistId.Value, "تبرع جديد بانتظار الفحص",
+                            $"اجتاز تبرع '{product.ProductName}' المراجعة الإدارية وهو بانتظار فحصك في الصيدلية.",
+                            "/Inspection");
+
+                    await NotifyAsync(product.DonorId, "تحديث حالة التبرع",
+                        $"تمت المراجعة الإدارية لتبرعك '{product.ProductName}' وهو الآن بانتظار فحص الصيدلية.",
+                        "/Donation");
+
+                    TempData["Success"] = "تمت المراجعة الإدارية وإرسال التبرع للصيدلية لفحصه.";
+                }
             }
             else
             {

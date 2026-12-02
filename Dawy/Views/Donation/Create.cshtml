@@ -1,61 +1,444 @@
 @model Dawi.ViewModels.ProductViewModel
+@using System.Globalization
+@using System.Text.Json
+@using Dawi.Models
 @{
-    ViewData["Title"] = "إضافة تبرع جديد";
-    var categories = ViewBag.Categories as List<string> ?? new List<string> { "أدوية", "مستلزمات طبية", "فيتامينات", "أجهزة طبية" };
+    ViewData["Title"] = "إضافة تبرع / عرض جديد";
+    var inv = CultureInfo.InvariantCulture;
+    var pricing = ViewBag.PricingOptions as PricingOptions ?? new PricingOptions();
+    var taxonomy = ViewBag.Taxonomy as IReadOnlyList<MedicalCategories.CategoryDefinition> ?? MedicalCategories.AllDefinitions;
+
+    var taxonomyJson = JsonSerializer.Serialize(taxonomy.Select(c => new
+    {
+        name = c.Name,
+        audience = c.Audience,
+        flow = c.ListingFlow,
+        requiresPrescription = c.RequiresPrescription,
+        subCategories = c.SubCategories
+    }));
+
+    var pricingJson = JsonSerializer.Serialize(new
+    {
+        maxMedicinePharmacyCapPercent = pricing.MaxMedicinePharmacyCapPercent,
+        maxMedicineSellerPercent = pricing.MaxMedicineSellerPercent,
+        defaultMedicineSellerPercent = pricing.DefaultMedicineSellerPercent,
+        medicineShippingPercent = pricing.MedicineShippingPercent,
+        medicinePlatformPercent = pricing.MedicinePlatformPercent,
+        maxDeviceSellerPercent = pricing.MaxDeviceSellerPercent,
+        defaultDeviceSellerPercent = pricing.DefaultDeviceSellerPercent,
+        deviceShippingPercent = pricing.DeviceShippingPercent,
+        devicePlatformPercent = pricing.DevicePlatformPercent,
+        maxDeviceCombinedFeePercent = pricing.MaxDeviceCombinedFeePercent
+    });
 }
 
-<div class="row justify-content-center my-3">
-    <div class="col-md-7 col-lg-6">
+<style>
+    .audience-option {
+        cursor: pointer;
+        border: 1.5px solid var(--dawy-border);
+        border-radius: 12px;
+        background: var(--dawy-surface);
+        transition: all 0.2s ease;
+    }
+    .audience-option:hover {
+        border-color: var(--dawy-teal);
+    }
+    .audience-option.active {
+        border-color: var(--dawy-teal);
+        background: var(--dawy-teal-light);
+        box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+    }
+    .pricing-summary-box {
+        background: var(--dawy-surface-alt);
+        border: 1px solid var(--dawy-border);
+        border-radius: 12px;
+    }
+</style>
+
+<div class="row justify-content-center my-3" dir="rtl">
+    <div class="col-12 col-lg-8">
         <div class="dawy-card p-4 p-md-5">
-            <h3 class="fw-bold text-center mb-4">إضافة تبرع جديد</h3>
+            <div class="text-center mb-4">
+                <h3 class="fw-bold text-teal mb-1">إضافة دواء أو مستلزم طبي</h3>
+                <p class="text-muted small mb-0">اختر الفئة الطبية (بشري / بيطري) وحدد المسار والتسعير بكل شفافية</p>
+            </div>
 
-            <form asp-action="Create" method="post" enctype="multipart/form-data">
+            <form asp-action="Create" method="post" enctype="multipart/form-data" id="donationCreateForm">
                 @Html.AntiForgeryToken()
-                <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger small mb-3"></div>
 
-                <div class="mb-3">
-                    <label asp-for="Category" class="form-label text-muted small fw-bold">اختر نوع المنتج</label>
-                    <select asp-for="Category" class="form-select form-select-lg bg-light border-0">
-                        @foreach (var cat in categories)
-                        {
-                            <option value="@cat">@cat</option>
-                        }
-                    </select>
-                </div>
-
-                <div class="mb-3">
-                    <label asp-for="ProductName" class="form-label text-muted small fw-bold">اسم المنتج</label>
-                    <input asp-for="ProductName" class="form-control form-control-lg bg-light border-0" placeholder="أدخل اسم المنتج" />
-                    <span asp-validation-for="ProductName" class="text-danger small"></span>
-                </div>
-
-                <div class="mb-3">
-                    <label asp-for="Quantity" class="form-label text-muted small fw-bold">الكمية المتاحة</label>
-                    <input asp-for="Quantity" type="number" min="1" class="form-control form-control-lg bg-light border-0" placeholder="الكمية (عدد العبوات)" />
-                    <span asp-validation-for="Quantity" class="text-danger small"></span>
-                </div>
-
-                <div class="mb-3">
-                    <label asp-for="ExpiryDate" class="form-label text-muted small fw-bold">تاريخ الصلاحية</label>
-                    <input asp-for="ExpiryDate" type="date" class="form-control form-control-lg bg-light border-0" />
-                    <span asp-validation-for="ExpiryDate" class="text-danger small"></span>
-                </div>
-
-                <div class="mb-3">
-                    <label asp-for="PharmacyId" class="form-label text-muted small fw-bold">الصيدلية المستلمة (بعد مراجعة الإدارة)</label>
-                    <select asp-for="PharmacyId" asp-items="ViewBag.Pharmacies" class="form-select form-select-lg bg-light border-0">
-                        <option value="">-- اختر الصيدلية المعتمدة --</option>
-                    </select>
-                    <span asp-validation-for="PharmacyId" class="text-danger small"></span>
-                </div>
-
+                <!-- 1. بوابة اختيار بشري / بيطري -->
                 <div class="mb-4">
-                    <label class="form-label text-muted small fw-bold">صورة العبوة (اختياري)</label>
-                    <input type="file" name="imageFile" class="form-control bg-light border-0" />
+                    <label class="form-label fw-bold small text-muted">1. الفئة المستهدفة</label>
+                    <input type="hidden" asp-for="TargetAudience" id="targetAudienceInput" />
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <div class="audience-option p-3 text-center @(Model.TargetAudience == MedicalCategories.Audiences.Human ? "active" : "")"
+                                 data-audience="@MedicalCategories.Audiences.Human">
+                                <i class="bi bi-person-heart fs-3 text-teal d-block mb-1"></i>
+                                <div class="fw-bold small">علاج بشري ومستلزمات طبية</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="audience-option p-3 text-center @(Model.TargetAudience == MedicalCategories.Audiences.Veterinary ? "active" : "")"
+                                 data-audience="@MedicalCategories.Audiences.Veterinary">
+                                <i class="bi bi-heart-pulse fs-3 text-teal d-block mb-1"></i>
+                                <div class="fw-bold small">علاج بيطري ورعاية حيوانات</div>
+                            </div>
+                        </div>
+                    </div>
+                    <span asp-validation-for="TargetAudience" class="text-danger small"></span>
                 </div>
 
-                <button type="submit" class="btn btn-teal btn-lg w-100 py-3">إضافة التبرع</button>
+                <!-- 2. التصنيف الرئيسي والفرعي -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label asp-for="Category" class="form-label text-muted small fw-bold">2. التصنيف</label>
+                        <select asp-for="Category" id="categorySelect" class="form-select"></select>
+                        <span asp-validation-for="Category" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6 d-none" id="subCategoryWrapper">
+                        <label asp-for="SubCategory" class="form-label text-muted small fw-bold">التصنيف الفرعي</label>
+                        <select asp-for="SubCategory" id="subCategorySelect" class="form-select"></select>
+                        <span asp-validation-for="SubCategory" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <!-- شارة المسار النشط -->
+                <div id="flowAlertBox" class="alert alert-info small py-2 mb-3">
+                    <i class="bi bi-shield-check me-1"></i>
+                    <span id="flowAlertText"></span>
+                </div>
+
+                <!-- 3. تفاصيل المنتج -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label asp-for="ProductName" class="form-label text-muted small fw-bold">اسم المنتج / الدواء</label>
+                        <input asp-for="ProductName" class="form-control" placeholder="مثال: كونكور 5 مجم أو جهاز قياس ضغط" />
+                        <span asp-validation-for="ProductName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="Quantity" class="form-label text-muted small fw-bold">الكمية المتاحة</label>
+                        <input asp-for="Quantity" type="number" min="1" class="form-control" />
+                        <span asp-validation-for="Quantity" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="ExpiryDate" class="form-label text-muted small fw-bold">تاريخ الصلاحية</label>
+                        <input asp-for="ExpiryDate" type="date" class="form-control" />
+                        <span asp-validation-for="ExpiryDate" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <!-- 4. الصيدلية وعنوان الاستلام -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label asp-for="PharmacyId" class="form-label text-muted small fw-bold" id="pharmacyLabel">الصيدلية المستلمة</label>
+                        <select asp-for="PharmacyId" asp-items="ViewBag.Pharmacies" id="pharmacySelect" class="form-select">
+                            <option value="" id="pharmacyEmptyOption">-- اختر الصيدلية المعتمدة --</option>
+                        </select>
+                        <span asp-validation-for="PharmacyId" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="SellerPickupAddress" class="form-label text-muted small fw-bold">عنوان استلام المنتج منك (اختياري)</label>
+                        <input asp-for="SellerPickupAddress" class="form-control" placeholder="المحافظة، الحي، الشارع — لتنسيق الشحن أو الاستلام" />
+                        <span asp-validation-for="SellerPickupAddress" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <!-- 5. حاسبة التسعير المزدوجة (Dual-Flow Pricing Engine) -->
+                <div class="pricing-summary-box p-3 p-md-4 mb-4">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <h6 class="fw-bold text-teal mb-0">
+                            <i class="bi bi-calculator me-1"></i> نظام التسعير المرن
+                        </h6>
+                        <div class="btn-group btn-group-sm" role="group">
+                            <input type="radio" class="btn-check" name="IsFreeDonation" id="modeFree" value="true" @(Model.IsFreeDonation ? "checked" : "") />
+                            <label class="btn btn-outline-teal" for="modeFree">تبرع مجاني (0 ج.م)</label>
+
+                            <input type="radio" class="btn-check" name="IsFreeDonation" id="modePaid" value="false" @(!Model.IsFreeDonation ? "checked" : "") />
+                            <label class="btn btn-outline-teal" for="modePaid">عرض بسعر مخفض</label>
+                        </div>
+                    </div>
+
+                    <div id="paidPricingFields" class="@(Model.IsFreeDonation ? "d-none" : "")">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label asp-for="OriginalPharmacyPrice" class="form-label small fw-bold" id="originalPriceLabel">السعر الرسمي بالصيدلية / السوق (ج.م)</label>
+                                <input asp-for="OriginalPharmacyPrice" id="originalPriceInput" type="number" step="0.01" min="0" class="form-control" value="@Model.OriginalPharmacyPrice.ToString(inv)" />
+                                <span asp-validation-for="OriginalPharmacyPrice" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label asp-for="SellerPrice" class="form-label small fw-bold mb-1">المطلوب للمتبرع / البائع (ج.م)</label>
+                                    <button type="button" id="applySuggestedBtn" class="btn btn-link btn-sm p-0 text-teal text-decoration-none">اقتراح السعر الأمثل</button>
+                                </div>
+                                <input asp-for="SellerPrice" id="sellerPriceInput" type="number" step="0.01" min="0" class="form-control" value="@Model.SellerPrice.ToString(inv)" />
+                                <span asp-validation-for="SellerPrice" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <div id="pricingErrorBanner" class="alert alert-danger small py-2 d-none mb-3"></div>
+
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered mb-0 align-middle">
+                                <tbody id="pricingBreakdownBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div id="freePricingNote" class="small text-muted @(!Model.IsFreeDonation ? "d-none" : "")">
+                        <i class="bi bi-gift text-teal me-1"></i>
+                        تبرع خيري مجاني بالكامل (0 ج.م على الصيدلية والمستفيد). يمكنك التبديل إلى «عرض بسعر مخفض» في أي وقت.
+                    </div>
+                </div>
+
+                <!-- 6. صورة العبوة -->
+                <div class="mb-4">
+                    <label class="form-label text-muted small fw-bold">صورة العبوة أو الجهاز (اختياري)</label>
+                    <input type="file" name="imageFile" class="form-control" accept=".jpg,.jpeg,.png,.webp" />
+                </div>
+
+                <button type="submit" id="submitDonationBtn" class="btn btn-teal btn-lg w-100 py-3">
+                    إرسال للمراجعة
+                </button>
             </form>
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            var taxonomy = @Html.Raw(taxonomyJson);
+            var pricingCfg = @Html.Raw(pricingJson);
+
+            var audienceInput = document.getElementById('targetAudienceInput');
+            var audienceCards = document.querySelectorAll('.audience-option');
+            var categorySelect = document.getElementById('categorySelect');
+            var subWrapper = document.getElementById('subCategoryWrapper');
+            var subSelect = document.getElementById('subCategorySelect');
+            var flowAlertBox = document.getElementById('flowAlertBox');
+            var flowAlertText = document.getElementById('flowAlertText');
+            var pharmacySelect = document.getElementById('pharmacySelect');
+            var pharmacyLabel = document.getElementById('pharmacyLabel');
+            var pharmacyEmptyOpt = document.getElementById('pharmacyEmptyOption');
+
+            var modeFree = document.getElementById('modeFree');
+            var modePaid = document.getElementById('modePaid');
+            var paidFields = document.getElementById('paidPricingFields');
+            var freeNote = document.getElementById('freePricingNote');
+            var origInput = document.getElementById('originalPriceInput');
+            var sellerInput = document.getElementById('sellerPriceInput');
+            var origLabel = document.getElementById('originalPriceLabel');
+            var suggestBtn = document.getElementById('applySuggestedBtn');
+            var errorBanner = document.getElementById('pricingErrorBanner');
+            var breakdownBody = document.getElementById('pricingBreakdownBody');
+            var submitBtn = document.getElementById('submitDonationBtn');
+
+            var initialCategory = @Html.Raw(JsonSerializer.Serialize(Model.Category));
+            var initialSubCategory = @Html.Raw(JsonSerializer.Serialize(Model.SubCategory));
+
+            function round2(v) {
+                return Math.round((v + Number.EPSILON) * 100) / 100;
+            }
+
+            function getSelectedCategoryDef() {
+                var aud = audienceInput.value || 'Human';
+                var catName = categorySelect.value;
+                return taxonomy.find(function (c) { return c.audience === aud && c.name === catName; })
+                    || taxonomy.find(function (c) { return c.audience === aud; });
+            }
+
+            function populateCategories(selectedCat, selectedSub) {
+                var aud = audienceInput.value || 'Human';
+                var list = taxonomy.filter(function (c) { return c.audience === aud; });
+
+                categorySelect.innerHTML = '';
+                list.forEach(function (c) {
+                    var opt = document.createElement('option');
+                    opt.value = c.name;
+                    opt.textContent = c.name;
+                    if (c.name === selectedCat) opt.selected = true;
+                    categorySelect.appendChild(opt);
+                });
+
+                populateSubCategories(selectedSub);
+                updateFlowState();
+            }
+
+            function populateSubCategories(selectedSub) {
+                var def = getSelectedCategoryDef();
+                subSelect.innerHTML = '';
+                if (def && def.subCategories && def.subCategories.length > 0) {
+                    subWrapper.classList.remove('d-none');
+                    subSelect.disabled = false;
+                    def.subCategories.forEach(function (sub) {
+                        var opt = document.createElement('option');
+                        opt.value = sub;
+                        opt.textContent = sub;
+                        if (sub === selectedSub) opt.selected = true;
+                        subSelect.appendChild(opt);
+                    });
+                } else {
+                    subWrapper.classList.add('d-none');
+                    subSelect.disabled = true;
+                }
+            }
+
+            function updateFlowState() {
+                var def = getSelectedCategoryDef();
+                var isC2C = def && def.flow === 'DirectC2C';
+
+                if (isC2C) {
+                    flowAlertBox.className = 'alert alert-success small py-2 mb-3';
+                    flowAlertText.textContent = 'مسار الأجهزة والمستلزمات المباشر (C2C): يمكن التبادل مباشرةً بين البائع والمستفيد، وربط الصيدلية اختياري مع خصم مضمون عن سعر السوق.';
+                    pharmacyLabel.textContent = 'الصيدلية المستلمة (اختياري في المسار المباشر)';
+                    pharmacyEmptyOpt.textContent = '-- تسليم مباشر بدون صيدلية (C2C) --';
+                    pharmacySelect.required = false;
+                    origLabel.textContent = 'السعر الأصلي بالسوق (ج.م)';
+                } else {
+                    flowAlertBox.className = 'alert alert-info small py-2 mb-3';
+                    flowAlertText.textContent = 'مسار الصيدلية المعتمد (إجباري للأدوية): لا يوجد تبادل مباشر؛ تستلم الصيدلية الدواء بتكلفة لا تتجاوز ' + pricingCfg.maxMedicinePharmacyCapPercent + '% وتصرفه للمستفيد بالسعر الرسمي.';
+                    pharmacyLabel.textContent = 'الصيدلية المستلمة (إلزامي للأدوية) *';
+                    pharmacyEmptyOpt.textContent = '-- اختر الصيدلية المعتمدة --';
+                    pharmacySelect.required = true;
+                    origLabel.textContent = 'السعر الرسمي بالصيدلية (ج.م)';
+                }
+
+                recalculatePricing();
+            }
+
+            function recalculatePricing() {
+                var isFree = modeFree.checked;
+                if (isFree) {
+                    paidFields.classList.add('d-none');
+                    freeNote.classList.remove('d-none');
+                    errorBanner.classList.add('d-none');
+                    submitBtn.disabled = false;
+                    return;
+                }
+
+                paidFields.classList.remove('d-none');
+                freeNote.classList.add('d-none');
+
+                var def = getSelectedCategoryDef();
+                var isC2C = def && def.flow === 'DirectC2C';
+                var orig = parseFloat(origInput.value) || 0;
+                var seller = parseFloat(sellerInput.value) || 0;
+
+                if (seller === 0) {
+                    errorBanner.classList.add('d-none');
+                    submitBtn.disabled = false;
+                    breakdownBody.innerHTML = '<tr><th>حالة التسعير</th><td class="text-success fw-bold">مجاني (0.00 ج.م)</td></tr>';
+                    return;
+                }
+
+                if (orig <= 0) {
+                    showError('يجب إدخال السعر الأصلي عند تحديد سعر للعرض.');
+                    breakdownBody.innerHTML = '';
+                    return;
+                }
+
+                if (!isC2C) {
+                    var maxSeller = round2(orig * pricingCfg.maxMedicineSellerPercent / 100);
+                    var ship = round2(orig * pricingCfg.medicineShippingPercent / 100);
+                    var plat = round2(orig * pricingCfg.medicinePlatformPercent / 100);
+                    var pharmCost = round2(seller + ship + plat);
+                    var maxCap = round2(orig * pricingCfg.maxMedicinePharmacyCapPercent / 100);
+                    var costPct = round2(pharmCost / orig * 100);
+
+                    breakdownBody.innerHTML =
+                        '<tr><th>مستحق البائع (الحد الأقصى ' + pricingCfg.maxMedicineSellerPercent + '%)</th><td>' + seller.toFixed(2) + ' ج.م</td></tr>' +
+                        '<tr><th>رسوم الشحن من عنوان البائع (' + pricingCfg.medicineShippingPercent + '%)</th><td>' + ship.toFixed(2) + ' ج.م</td></tr>' +
+                        '<tr><th>عمولة داوي (' + pricingCfg.medicinePlatformPercent + '%)</th><td>' + plat.toFixed(2) + ' ج.م</td></tr>' +
+                        '<tr><th>تكلفة شراء الصيدلية (الحد الأقصى ' + pricingCfg.maxMedicinePharmacyCapPercent + '%)</th><td class="fw-bold ' + (pharmCost > maxCap ? 'text-danger' : 'text-teal') + '">' + pharmCost.toFixed(2) + ' ج.م (' + costPct.toFixed(1) + '%)</td></tr>' +
+                        '<tr><th>سعر الصرف للمستفيد (100% من السعر الرسمي)</th><td class="fw-bold">' + orig.toFixed(2) + ' ج.م</td></tr>';
+
+                    if (seller > maxSeller) {
+                        showError('الحد الأقصى لمستحق البائع في الأدوية هو ' + pricingCfg.maxMedicineSellerPercent + '% (' + maxSeller.toFixed(2) + ' ج.م).');
+                    } else if (pharmCost > maxCap) {
+                        showError('تكلفة شراء الصيدلية (' + pharmCost.toFixed(2) + ' ج.م) تتجاوز سقف الـ ' + pricingCfg.maxMedicinePharmacyCapPercent + '% (' + maxCap.toFixed(2) + ' ج.م).');
+                    } else {
+                        clearError();
+                    }
+                } else {
+                    var maxDevSeller = round2(orig * pricingCfg.maxDeviceSellerPercent / 100);
+                    var devShip = round2(orig * pricingCfg.deviceShippingPercent / 100);
+                    var devPlat = round2(orig * pricingCfg.devicePlatformPercent / 100);
+                    var finalPrice = round2(seller + devShip + devPlat);
+                    var saveAmt = round2(orig - finalPrice);
+                    var savePct = orig > 0 ? Math.round(saveAmt / orig * 100) : 0;
+
+                    breakdownBody.innerHTML =
+                        '<tr><th>مستحق البائع (الحد الأقصى ' + pricingCfg.maxDeviceSellerPercent + '%)</th><td>' + seller.toFixed(2) + ' ج.م</td></tr>' +
+                        '<tr><th>الشحن (' + pricingCfg.deviceShippingPercent + '%) + عمولة داوي (' + pricingCfg.devicePlatformPercent + '%)</th><td>' + (devShip + devPlat).toFixed(2) + ' ج.م</td></tr>' +
+                        '<tr><th>السعر النهائي للمستفيد</th><td class="fw-bold text-teal">' + finalPrice.toFixed(2) + ' ج.م ' +
+                        (saveAmt > 0 ? '<span class="badge bg-success ms-2">وفر ' + savePct + '% عن السوق</span>' : '') + '</td></tr>';
+
+                    if (seller > maxDevSeller) {
+                        showError('الحد الأقصى لسعر البائع في المسار المباشر هو ' + pricingCfg.maxDeviceSellerPercent + '% (' + maxDevSeller.toFixed(2) + ' ج.م).');
+                    } else if (finalPrice >= orig) {
+                        showError('السعر النهائي للمستفيد يجب أن يكون أقل من السعر الأصلي بالسوق.');
+                    } else {
+                        clearError();
+                    }
+                }
+            }
+
+            function showError(msg) {
+                errorBanner.textContent = msg;
+                errorBanner.classList.remove('d-none');
+                submitBtn.disabled = true;
+            }
+
+            function clearError() {
+                errorBanner.classList.add('d-none');
+                submitBtn.disabled = false;
+            }
+
+            audienceCards.forEach(function (card) {
+                card.addEventListener('click', function () {
+                    audienceCards.forEach(function (c) { c.classList.remove('active'); });
+                    card.classList.add('active');
+                    audienceInput.value = card.getAttribute('data-audience');
+                    populateCategories(null, null);
+                });
+            });
+
+            categorySelect.addEventListener('change', function () {
+                populateSubCategories(null);
+                updateFlowState();
+            });
+
+            [modeFree, modePaid].forEach(function (radio) {
+                radio.addEventListener('change', function () {
+                    if (modeFree.checked) {
+                        sellerInput.value = '0';
+                    }
+                    recalculatePricing();
+                });
+            });
+
+            [origInput, sellerInput].forEach(function (el) {
+                el.addEventListener('input', recalculatePricing);
+            });
+
+            if (suggestBtn) {
+                suggestBtn.addEventListener('click', function () {
+                    var orig = parseFloat(origInput.value) || 0;
+                    if (orig <= 0) return;
+                    var def = getSelectedCategoryDef();
+                    var isC2C = def && def.flow === 'DirectC2C';
+                    var pct = isC2C ? pricingCfg.defaultDeviceSellerPercent : pricingCfg.defaultMedicineSellerPercent;
+                    sellerInput.value = round2(orig * pct / 100).toFixed(2);
+                    recalculatePricing();
+                });
+            }
+
+            populateCategories(initialCategory, initialSubCategory);
+        })();
+    </script>
+}

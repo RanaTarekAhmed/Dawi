@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Dawi.Data;
 using Dawi.Models;
 using Dawi.Services;
+using Dawi.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
@@ -26,13 +27,32 @@ namespace Dawi.Controllers
         // GET: /Pharmacy
         [HttpGet]
         [AllowAnonymous]
-        public async Task<IActionResult> Index(string? city, string? search)
+        public async Task<IActionResult> Index(
+            string? city,
+            string? search,
+            double? lat,
+            double? lng,
+            double? maxDistanceKm,
+            bool verifiedOnly = true,
+            string sortBy = "nearest")
         {
+            var hasUserCoords = lat.HasValue && lng.HasValue
+                && lat.Value is >= -90 and <= 90
+                && lng.Value is >= -180 and <= 180;
+
+            var refLat = hasUserCoords ? lat!.Value : GeoHelper.DefaultCairoLat;
+            var refLng = hasUserCoords ? lng!.Value : GeoHelper.DefaultCairoLng;
+
             var query = _context.Pharmacies
                 .AsNoTracking()
                 .Include(p => p.Pharmacist)
-                .Where(p => p.IsVerified)
                 .AsQueryable();
+
+            var canSeeUnverified = User.Identity?.IsAuthenticated == true && User.IsInRole(Roles.Admin);
+            if (verifiedOnly || !canSeeUnverified)
+            {
+                query = query.Where(p => p.IsVerified);
+            }
 
             if (!string.IsNullOrWhiteSpace(city) && city != "الكل")
             {
@@ -46,10 +66,48 @@ namespace Dawi.Controllers
                 query = query.Where(p => p.PharmacyName.Contains(trimmedSearch) || p.Address.Contains(trimmedSearch));
             }
 
-            var pharmacies = await query
-                .OrderBy(p => p.City)
-                .ThenBy(p => p.PharmacyName)
-                .ToListAsync();
+            var pharmacies = await query.ToListAsync();
+
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var productCounts = await _context.Products
+                .AsNoTracking()
+                .Where(p => p.PharmacyId.HasValue
+                         && p.Status == ProductStatus.Approved
+                         && p.Quantity > 0
+                         && p.ExpiryDate >= today)
+                .GroupBy(p => p.PharmacyId!.Value)
+                .Select(g => new { PharmacyId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.PharmacyId, x => x.Count);
+
+            var items = pharmacies.Select(p =>
+            {
+                double? distanceKm = (p.Latitude.HasValue && p.Longitude.HasValue)
+                    ? GeoHelper.CalculateDistanceKm(refLat, refLng, p.Latitude.Value, p.Longitude.Value)
+                    : null;
+
+                return new PharmacyDirectoryItemViewModel
+                {
+                    Pharmacy = p,
+                    DistanceKm = distanceKm,
+                    AvailableProductsCount = productCounts.GetValueOrDefault(p.PharmacyId, 0)
+                };
+            });
+
+            if (maxDistanceKm.HasValue && maxDistanceKm.Value > 0)
+            {
+                items = items.Where(i => i.DistanceKm.HasValue && i.DistanceKm.Value <= maxDistanceKm.Value);
+            }
+
+            var sortedItems = sortBy switch
+            {
+                "name" => items.OrderBy(i => i.Pharmacy.PharmacyName).ToList(),
+                "products" => items.OrderByDescending(i => i.AvailableProductsCount)
+                                   .ThenBy(i => i.DistanceKm ?? double.MaxValue)
+                                   .ToList(),
+                _ => items.OrderBy(i => i.DistanceKm ?? double.MaxValue)
+                          .ThenBy(i => i.Pharmacy.PharmacyName)
+                          .ToList()
+            };
 
             var cities = await _context.Pharmacies
                 .AsNoTracking()
@@ -59,11 +117,21 @@ namespace Dawi.Controllers
                 .OrderBy(c => c)
                 .ToListAsync();
 
-            ViewBag.Cities = cities;
-            ViewBag.CurrentCity = city;
-            ViewBag.CurrentSearch = search;
+            var vm = new PharmacyDirectoryViewModel
+            {
+                Items = sortedItems,
+                Cities = cities,
+                City = city,
+                Search = search,
+                UserLat = refLat,
+                UserLng = refLng,
+                UsingDefaultLocation = !hasUserCoords,
+                MaxDistanceKm = maxDistanceKm,
+                VerifiedOnly = verifiedOnly,
+                SortBy = sortBy
+            };
 
-            return View(pharmacies);
+            return View(vm);
         }
 
         // GET: /Pharmacy/Details/5
@@ -192,6 +260,8 @@ namespace Dawi.Controllers
                 Address = model.Address.Trim(),
                 City = model.City.Trim(),
                 PhoneNumber = model.PhoneNumber.Trim(),
+                Latitude = model.Latitude,
+                Longitude = model.Longitude,
                 PharmacistId = CurrentUserId,
                 IsVerified = false,
                 RegistrationStatus = PharmacyRegistrationStatus.Pending,
@@ -267,6 +337,8 @@ namespace Dawi.Controllers
             pharmacy.Address = model.Address.Trim();
             pharmacy.City = model.City.Trim();
             pharmacy.PhoneNumber = model.PhoneNumber.Trim();
+            pharmacy.Latitude = model.Latitude;
+            pharmacy.Longitude = model.Longitude;
 
             if (licenseDocument?.Length > 0 || identityDocument?.Length > 0)
             {

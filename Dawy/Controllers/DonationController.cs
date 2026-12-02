@@ -17,11 +17,16 @@ namespace Dawi.Controllers
 
         private readonly DawiContext _context;
         private readonly IWebHostEnvironment _webHostEnvironment;
+        private readonly IPricingCalculator _pricingCalculator;
 
-        public DonationController(DawiContext context, IWebHostEnvironment webHostEnvironment)
+        public DonationController(
+            DawiContext context,
+            IWebHostEnvironment webHostEnvironment,
+            IPricingCalculator pricingCalculator)
         {
             _context = context;
             _webHostEnvironment = webHostEnvironment;
+            _pricingCalculator = pricingCalculator;
         }
 
         private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -72,6 +77,8 @@ namespace Dawi.Controllers
                 .AsNoTracking()
                 .Include(p => p.Pharmacy)
                 .Include(p => p.Donor)
+                .Include(p => p.Requests)
+                    .ThenInclude(r => r.Beneficiary)
                 .FirstOrDefaultAsync(p => p.ProductId == id);
 
             if (product == null)
@@ -91,8 +98,12 @@ namespace Dawi.Controllers
             await LoadDonationFormLookupsAsync();
             return View(new ProductViewModel
             {
+                TargetAudience = MedicalCategories.Audiences.Human,
+                Category = "أدوية حسب الأمراض",
+                SubCategory = "أمراض مزمنة (ضغط / سكر / قلب)",
                 ExpiryDate = DateTime.Today.AddMonths(6),
-                Quantity = 1
+                Quantity = 1,
+                IsFreeDonation = true
             });
         }
 
@@ -109,18 +120,82 @@ namespace Dawi.Controllers
                     "عذراً، لا يمكن التبرع بأدوية الثلاجة (مثل الأنسولين واللقاحات) أو أدوية الجدول.");
             }
 
-            if (model.ExpiryDate.Date < DateTime.Today.AddMonths(3))
+            if (!MedicalCategories.Audiences.IsValid(model.TargetAudience))
             {
-                ModelState.AddModelError(nameof(model.ExpiryDate),
-                    "يجب أن يكون تاريخ الصلاحية سارياً لمدة 3 أشهر على الأقل من تاريخ اليوم.");
+                ModelState.AddModelError(nameof(model.TargetAudience), "يرجى اختيار الفئة المستهدفة (بشري أو بيطري).");
             }
 
-            var pharmacy = await _context.Pharmacies
-                .FirstOrDefaultAsync(p => p.PharmacyId == model.PharmacyId && p.IsVerified);
-
-            if (pharmacy == null)
+            if (!MedicalCategories.IsValidCategory(model.TargetAudience, model.Category))
             {
-                ModelState.AddModelError(nameof(model.PharmacyId), "يرجى اختيار صيدلية معتمدة للمراجعة.");
+                ModelState.AddModelError(nameof(model.Category), "يرجى اختيار تصنيف طبي صحيح من القائمة.");
+            }
+            else
+            {
+                var expectedSubs = MedicalCategories.GetSubCategories(model.TargetAudience, model.Category);
+                if (expectedSubs.Count > 0)
+                {
+                    if (!MedicalCategories.IsValidSubCategory(model.TargetAudience, model.Category, model.SubCategory))
+                    {
+                        ModelState.AddModelError(nameof(model.SubCategory), "يرجى اختيار التخصص الفرعي المناسب.");
+                    }
+                }
+                else
+                {
+                    model.SubCategory = null;
+                }
+            }
+
+            var listingFlow = MedicalCategories.GetListingFlow(model.Category);
+
+            if (listingFlow == ListingFlows.PharmacyMediated)
+            {
+                if (model.ExpiryDate.Date < DateTime.Today.AddMonths(3))
+                {
+                    ModelState.AddModelError(nameof(model.ExpiryDate),
+                        "يجب أن يكون تاريخ صلاحية الأدوية سارياً لمدة 3 أشهر على الأقل من تاريخ اليوم.");
+                }
+            }
+            else if (model.ExpiryDate.Date < DateTime.Today)
+            {
+                ModelState.AddModelError(nameof(model.ExpiryDate),
+                    "لا يمكن إضافة منتج منتهي الصلاحية.");
+            }
+
+            Pharmacy? pharmacy = null;
+            if (listingFlow == ListingFlows.PharmacyMediated)
+            {
+                if (!model.PharmacyId.HasValue)
+                {
+                    ModelState.AddModelError(nameof(model.PharmacyId),
+                        "الأدوية والمكملات لا يمكن تبادلها مباشرة، يرجى اختيار صيدلية معتمدة لاستلامها وفحصها.");
+                }
+                else
+                {
+                    pharmacy = await _context.Pharmacies
+                        .FirstOrDefaultAsync(p => p.PharmacyId == model.PharmacyId.Value && p.IsVerified);
+
+                    if (pharmacy == null)
+                    {
+                        ModelState.AddModelError(nameof(model.PharmacyId), "يرجى اختيار صيدلية معتمدة للمراجعة.");
+                    }
+                }
+            }
+            else if (model.PharmacyId.HasValue)
+            {
+                pharmacy = await _context.Pharmacies
+                    .FirstOrDefaultAsync(p => p.PharmacyId == model.PharmacyId.Value && p.IsVerified);
+
+                if (pharmacy == null)
+                {
+                    ModelState.AddModelError(nameof(model.PharmacyId), "الصيدلية المختارة غير معتمدة.");
+                }
+            }
+
+            var effectiveSellerPrice = model.IsFreeDonation ? 0m : model.SellerPrice;
+            var pricing = _pricingCalculator.Calculate(listingFlow, model.OriginalPharmacyPrice, effectiveSellerPrice);
+            if (!pricing.IsValid)
+            {
+                ModelState.AddModelError(nameof(model.SellerPrice), pricing.ErrorMessage ?? "بيانات التسعير غير صالحة.");
             }
 
             if (!ModelState.IsValid)
@@ -160,11 +235,23 @@ namespace Dawi.Controllers
             {
                 DonorId = CurrentUserId,
                 ProductName = model.ProductName.Trim(),
+                TargetAudience = model.TargetAudience.Trim(),
                 Category = model.Category.Trim(),
+                SubCategory = string.IsNullOrWhiteSpace(model.SubCategory) ? null : model.SubCategory.Trim(),
+                ListingFlow = listingFlow,
+                OriginalPharmacyPrice = pricing.OriginalPrice,
+                SellerPrice = pricing.SellerPrice,
+                ShippingFee = pricing.ShippingFee,
+                PlatformFee = pricing.PlatformFee,
+                PharmacyPurchaseCost = pricing.PharmacyPurchaseCost,
+                FinalBeneficiaryPrice = pricing.FinalBeneficiaryPrice,
+                SellerPickupAddress = string.IsNullOrWhiteSpace(model.SellerPickupAddress)
+                    ? null
+                    : model.SellerPickupAddress.Trim(),
                 Quantity = model.Quantity,
                 ExpiryDate = DateOnly.FromDateTime(model.ExpiryDate),
                 ProductImageUrl = imageUrl,
-                PharmacyId = model.PharmacyId,
+                PharmacyId = pharmacy?.PharmacyId,
                 Status = ProductStatus.AdminPending,
                 CreatedAt = DateTime.UtcNow
             };
@@ -172,14 +259,22 @@ namespace Dawi.Controllers
             _context.Products.Add(product);
             await _context.SaveChangesAsync();
 
-            await WriteAuditAsync("DonationCreated", nameof(Product), product.ProductId, $"Product: {product.ProductName}, Qty: {product.Quantity}");
+            await WriteAuditAsync(
+                "DonationCreated",
+                nameof(Product),
+                product.ProductId,
+                $"Product: {product.ProductName}, Audience: {product.TargetAudience}, Flow: {product.ListingFlow}, Qty: {product.Quantity}, FinalPrice: {product.FinalBeneficiaryPrice:0.00}");
+
+            var targetLabel = pharmacy != null
+                ? $"لصالح صيدلية {pharmacy.PharmacyName}"
+                : "تبادل مباشر (C2C)";
 
             await NotifyAdminsAsync(
-                "تبرع جديد ينتظر المراجعة الإدارية",
-                $"تم التبرع بـ '{product.ProductName}' (الكمية: {product.Quantity}) لصالح صيدلية {pharmacy!.PharmacyName}. يرجى المراجعة قبل إحالته للصيدلي.",
+                "عرض جديد ينتظر المراجعة الإدارية",
+                $"تمت إضافة '{product.ProductName}' (الكمية: {product.Quantity} — {targetLabel}). يرجى المراجعة.",
                 "/Admin/Products");
 
-            if (pharmacy.PharmacistId.HasValue)
+            if (pharmacy?.PharmacistId.HasValue == true)
             {
                 await NotificationService.NotifyUsersAsync(
                     _context,
@@ -191,8 +286,59 @@ namespace Dawi.Controllers
 
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "تم إرسال تبرعك بنجاح وهو الآن قيد المراجعة الإدارية، ثم سيُحال للصيدلية لفحصه.";
+            TempData["SuccessMessage"] = listingFlow == ListingFlows.DirectC2C && pharmacy == null
+                ? "تم إرسال عرض الجهاز/المستلزم الطبي بنجاح وهو الآن قيد المراجعة الإدارية قبل النشر المباشر."
+                : "تم إرسال عرضك بنجاح وهو الآن قيد المراجعة الإدارية، ثم سيُحال للصيدلية لفحصه.";
+
             return RedirectToAction(nameof(Index));
+        }
+
+        // POST: /Donation/ConfirmDirectDelivery/5
+        [HttpPost]
+        [Authorize(Roles = Roles.Donor)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ConfirmDirectDelivery(int requestId)
+        {
+            var request = await _context.Requests
+                .Include(r => r.Product)
+                .FirstOrDefaultAsync(r => r.RequestId == requestId && r.Product.DonorId == CurrentUserId);
+
+            if (request == null)
+                return NotFound();
+
+            if (request.Product.ListingFlow != ListingFlows.DirectC2C || request.Product.PharmacyId.HasValue)
+            {
+                TempData["ErrorMessage"] = "تأكيد التسليم للمنتجات المرتبطة بصيدلية يتم من خلال الصيدلي المختص.";
+                return RedirectToAction(nameof(Details), new { id = request.ProductId });
+            }
+
+            if (request.RejectionReason != null || request.CollectedAt != null)
+            {
+                TempData["ErrorMessage"] = "لا يمكن تأكيد تسليم هذا الطلب.";
+                return RedirectToAction(nameof(Details), new { id = request.ProductId });
+            }
+
+            if (request.FeeAmount > 0 && !request.IsPaid)
+            {
+                TempData["ErrorMessage"] = "لم يتم دفع قيمة الطلب من المستفيد بعد.";
+                return RedirectToAction(nameof(Details), new { id = request.ProductId });
+            }
+
+            var now = DateTime.UtcNow;
+            request.Status = RequestStatus.Collected;
+            request.CollectionDate ??= now;
+            request.CollectedAt = now;
+
+            await NotificationService.NotifyUsersAsync(
+                _context,
+                new[] { request.BeneficiaryId },
+                "تم تأكيد تسليم طلبك",
+                $"أكد البائع تسليم '{request.Product.ProductName}' إليك بنجاح.",
+                "/Request/MyRequests");
+
+            await _context.SaveChangesAsync();
+            TempData["SuccessMessage"] = "تم تأكيد التسليم المباشر بنجاح.";
+            return RedirectToAction(nameof(Details), new { id = request.ProductId });
         }
 
         // POST: /Donation/Cancel/5
@@ -230,7 +376,8 @@ namespace Dawi.Controllers
                 .ToListAsync();
 
             ViewBag.Pharmacies = new SelectList(verifiedPharmacies, "PharmacyId", "PharmacyName", selectedPharmacyId);
-            ViewBag.Categories = new List<string> { "أدوية", "مستلزمات طبية", "فيتامينات", "أجهزة طبية" };
+            ViewBag.PricingOptions = _pricingCalculator.Options;
+            ViewBag.Taxonomy = MedicalCategories.AllDefinitions;
         }
 
         private async Task NotifyAdminsAsync(string title, string message, string? link)
@@ -267,5 +414,3 @@ namespace Dawi.Controllers
             }).AsTask();
     }
 }
-
-

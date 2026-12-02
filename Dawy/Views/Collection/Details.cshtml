@@ -46,7 +46,17 @@
                         </tr>
                         <tr>
                             <th class="bg-light">الصيدلية</th>
-                            <td>@Model.Product?.Pharmacy?.PharmacyName</td>
+                            <td>@(Model.Product?.Pharmacy?.PharmacyName ?? "تبادل مباشر C2C")</td>
+                        </tr>
+                        <tr>
+                            <th class="bg-light">طريقة التوصيل</th>
+                            <td>
+                                @Dawi.Models.DeliveryMethods.GetLabel(Model.DeliveryMethod)
+                                @if (!string.IsNullOrWhiteSpace(Model.DeliveryAddress))
+                                {
+                                    <div class="small text-muted mt-1">@Model.DeliveryAddress</div>
+                                }
+                            </td>
                         </tr>
                         <tr>
                             <th class="bg-light">المستفيد</th>
