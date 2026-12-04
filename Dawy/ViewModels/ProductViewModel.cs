@@ -33,6 +33,9 @@ namespace Dawi.ViewModels
         [Range(0, 1000000, ErrorMessage = "سعر البائع يجب أن يكون 0 أو أكبر.")]
         public decimal SellerPrice { get; set; }
 
+        [StringLength(100, ErrorMessage = "اسم المحافظة غير صالح.")]
+        public string Governorate { get; set; } = string.Empty;
+
         [StringLength(300, ErrorMessage = "عنوان الاستلام يجب ألا يتجاوز 300 حرف.")]
         public string? SellerPickupAddress { get; set; }
     }

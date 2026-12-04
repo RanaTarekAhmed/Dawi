@@ -64,7 +64,7 @@ namespace Dawi.Controllers
 
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "Profile updated successfully.";
+            TempData["SuccessMessage"] = "تم تحديث الملف الشخصي بنجاح.";
             return RedirectToAction(nameof(Index));
         }
     }

@@ -12,10 +12,12 @@ namespace Dawi.Controllers
     public class InspectionController : Controller
     {
         private readonly DawiContext _context;
+        private readonly INotificationService _notificationService;
 
-        public InspectionController(DawiContext context)
+        public InspectionController(DawiContext context, INotificationService notificationService)
         {
             _context = context;
+            _notificationService = notificationService;
         }
 
         private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -106,8 +108,13 @@ namespace Dawi.Controllers
                 product.Status = ProductStatus.Rejected;
                 product.RejectionReason = "الدواء منتهي الصلاحية.";
                 await WriteAuditAsync("InspectionAutoRejectedExpired", nameof(Product), product.ProductId, "Expired product rejected during inspection.");
-                await NotifyAsync(product.DonorId, "تحديث حالة التبرع", $"عذراً، تم رفض تبرعك '{product.ProductName}' لانتهاء تاريخ الصلاحية.", "/Donation");
+                await _notificationService.QueueUsersAsync(
+                    new[] { product.DonorId },
+                    "تحديث حالة التبرع",
+                    $"عذراً، تم رفض تبرعك '{product.ProductName}' لانتهاء تاريخ الصلاحية.",
+                    $"/Donation/Details/{product.ProductId}");
                 await _context.SaveChangesAsync();
+                await _notificationService.DispatchQueuedAsync();
 
                 TempData["ErrorMessage"] = "الدواء منتهي الصلاحية وتم تحويله إلى مرفوض تلقائياً.";
                 return RedirectToAction(nameof(Index));
@@ -126,21 +133,22 @@ namespace Dawi.Controllers
                 product.ProductId,
                 $"Approved by pharmacist. Qty={product.Quantity}. Notes={notes}");
 
-            await NotifyAsync(
-                product.DonorId,
+            await _notificationService.QueueUsersAsync(
+                new[] { product.DonorId },
                 "تم قبول تبرعك",
                 $"شكراً لك! تم فحص وقبول تبرعك '{product.ProductName}' في الصيدلية وهو متاح الآن للمستفيدين.",
-                "/Donation");
+                $"/Donation/Details/{product.ProductId}");
 
             // أول إشعار للمستفيدين لحظة توفر الدواء في الصيدلية
-            await NotificationService.NotifyRoleAsync(
-                _context,
+            await _notificationService.QueueRoleAsync(
                 Roles.Beneficiary,
                 "دواء متوفر الآن",
                 $"أصبح '{product.ProductName}' متوفراً في صيدلية {product.Pharmacy?.PharmacyName ?? ""} بكمية {product.Quantity}. بادر بطلبه قبل نفاد الكمية.",
-                $"/Category/Details/{product.ProductId}");
+                $"/Category/Details/{product.ProductId}",
+                excludeUserIds: new[] { product.DonorId });
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
 
             TempData["SuccessMessage"] = "تم فحص الدواء واعتماده بنجاح في الكتالوج.";
             return RedirectToAction(nameof(Index));
@@ -183,13 +191,14 @@ namespace Dawi.Controllers
                 product.ProductId,
                 $"Reason: {cleanReason}");
 
-            await NotifyAsync(
-                product.DonorId,
+            await _notificationService.QueueUsersAsync(
+                new[] { product.DonorId },
                 "تم رفض التبرع بعد الفحص",
                 $"نعتذر، لم يتم قبول تبرعك '{product.ProductName}'. السبب: {cleanReason}",
-                "/Donation");
+                $"/Donation/Details/{product.ProductId}");
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
 
             TempData["SuccessMessage"] = "تم رفض التبرع وإرسال إشعار بالسبب للمتبرع.";
             return RedirectToAction(nameof(Index));
@@ -218,16 +227,6 @@ namespace Dawi.Controllers
             var myPharmacyIds = await GetMyPharmacyIdsAsync();
             return myPharmacyIds.Contains(product.PharmacyId.Value);
         }
-
-        private Task NotifyAsync(int userId, string title, string message, string? link) =>
-            _context.Notifications.AddAsync(new Notification
-            {
-                UserId = userId,
-                Title = title,
-                Message = message,
-                Link = link,
-                CreatedAt = DateTime.UtcNow
-            }).AsTask();
 
         private Task WriteAuditAsync(string action, string entityName, int entityId, string? details) =>
             _context.AuditLogs.AddAsync(new AuditLog

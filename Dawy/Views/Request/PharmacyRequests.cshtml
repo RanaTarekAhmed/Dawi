@@ -63,6 +63,10 @@
                             </td>
                             <td>
                                 <div class="small">@Dawi.Models.DeliveryMethods.GetLabel(req.DeliveryMethod)</div>
+                                @if (!string.IsNullOrWhiteSpace(req.Governorate))
+                                {
+                                    <small class="d-block text-muted">المحافظة: @req.Governorate (شحن: @req.ShippingFee.ToString("0.00") ج.م)</small>
+                                }
                                 @if (!string.IsNullOrWhiteSpace(req.DeliveryAddress))
                                 {
                                     <small class="d-block text-muted">@req.DeliveryAddress</small>
@@ -94,6 +98,10 @@
                             <td>
                                 @if (req.Status.ToString() == "Pending" || req.Status.ToString() == "Approved")
                                 {
+                                    @if (req.CollectionDate == null || unpaidPaidOrder)
+                                    {
+                                        <a asp-controller="Collection" asp-action="Details" asp-route-id="@req.RequestId" class="btn btn-sm btn-outline-teal">جدولة الموعد</a>
+                                    }
                                     @if (!unpaidPaidOrder)
                                     {
                                         <!-- زر تأكيد التسليم -->
@@ -106,39 +114,12 @@
                                             </button>
                                         </form>
                                     }
-                                    else
-                                    {
-                                        <a asp-controller="Collection" asp-action="Details" asp-route-id="@req.RequestId" class="btn btn-sm btn-outline-teal">جدولة الموعد</a>
-                                    }
 
                                     <!-- زر الرفض -->
                                     <button type="button" class="btn btn-sm btn-danger"
                                             data-bs-toggle="modal" data-bs-target="#rejectModal-@req.RequestId">
                                         رفض
                                     </button>
-
-                                    <!-- Modal للرفض -->
-                                    <div class="modal fade" id="rejectModal-@req.RequestId" tabindex="-1" aria-hidden="true">
-                                        <div class="modal-dialog">
-                                            <div class="modal-content">
-                                                <form asp-action="Reject" method="post">
-                                                    @Html.AntiForgeryToken()
-                                                    <div class="modal-header">
-                                                        <h5 class="modal-title">سبب الرفض</h5>
-                                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                                    </div>
-                                                    <div class="modal-body">
-                                                        <input type="hidden" name="id" value="@req.RequestId" />
-                                                        <textarea name="reason" class="form-control" rows="3" required placeholder="اكتب سبب الرفض هنا..."></textarea>
-                                                    </div>
-                                                    <div class="modal-footer">
-                                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
-                                                        <button type="submit" class="btn btn-danger">تأكيد الرفض</button>
-                                                    </div>
-                                                </form>
-                                            </div>
-                                        </div>
-                                    </div>
                                 }
                             </td>
                         </tr>
@@ -146,6 +127,31 @@
                 </tbody>
             </table>
         </div>
+
+        @foreach (var req in Model.Where(r => r.Status.ToString() == "Pending" || r.Status.ToString() == "Approved"))
+        {
+            <div class="modal fade" id="rejectModal-@req.RequestId" tabindex="-1" aria-hidden="true" dir="rtl">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <form asp-action="Reject" method="post">
+                            @Html.AntiForgeryToken()
+                            <div class="modal-header">
+                                <h5 class="modal-title">سبب الرفض</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body">
+                                <input type="hidden" name="id" value="@req.RequestId" />
+                                <textarea name="reason" class="form-control" rows="3" required placeholder="اكتب سبب الرفض هنا..."></textarea>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                                <button type="submit" class="btn btn-danger">تأكيد الرفض</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
     }
     else
     {

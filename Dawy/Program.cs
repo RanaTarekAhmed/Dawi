@@ -1,9 +1,11 @@
 using Dawi.Data;
+using Dawi.Hubs;
 using Dawi.Models;
 using Dawi.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace Dawi
@@ -17,6 +19,9 @@ namespace Dawi
 
             // Add services to the container.
             builder.Services.AddControllersWithViews();
+            builder.Services.AddSignalR();
+            builder.Services.AddSingleton<IUserIdProvider, NameIdentifierUserIdProvider>();
+            builder.Services.AddScoped<INotificationService, NotificationService>();
 
             builder.Services.AddDbContext<DawiContext>(options =>
                 options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -123,6 +128,16 @@ namespace Dawi
 
             DbInitializer.Initialize(app.Services);
 
+            // Ensure runtime upload directories exist on fresh hosting environments.
+            var webRootPath = string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
+                ? Path.Combine(app.Environment.ContentRootPath, "wwwroot")
+                : app.Environment.WebRootPath;
+            Directory.CreateDirectory(Path.Combine(webRootPath, "uploads"));
+            Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "complaints"));
+            Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "prescriptions"));
+            Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "pharmacy-documents"));
+            Directory.CreateDirectory(Path.Combine(webRootPath, "images", "products"));
+
             // Configure the HTTP request pipeline.
             if (!app.Environment.IsDevelopment())
             {
@@ -142,6 +157,8 @@ namespace Dawi
 
             app.UseAuthentication();
             app.UseAuthorization();
+
+            app.MapHub<NotificationHub>("/hubs/notifications").RequireAuthorization();
 
             app.MapStaticAssets();
             app.MapControllerRoute(

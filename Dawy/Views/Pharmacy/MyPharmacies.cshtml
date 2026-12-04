@@ -21,21 +21,21 @@
 
     <div class="row g-3 mb-4 text-center">
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm p-3">
+            <div class="dawy-card dawy-stat-card p-3">
                 <h6 class="text-muted">تبرعات تنتظر الفحص</h6>
-                <h3 class="fw-bold text-warning mb-0">@ViewBag.PendingInspectionsCount</h3>
+                <h3 class="fw-bold text-warning mb-0" data-dawy-counter>@ViewBag.PendingInspectionsCount</h3>
             </div>
         </div>
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm p-3">
+            <div class="dawy-card dawy-stat-card p-3">
                 <h6 class="text-muted">أدوية معتمدة متوفرة</h6>
-                <h3 class="fw-bold text-success mb-0">@ViewBag.ApprovedProductsCount</h3>
+                <h3 class="fw-bold text-success mb-0" data-dawy-counter>@ViewBag.ApprovedProductsCount</h3>
             </div>
         </div>
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm p-3">
+            <div class="dawy-card dawy-stat-card p-3">
                 <h6 class="text-muted">طلبات مستفيدين نشطة</h6>
-                <h3 class="fw-bold text-primary mb-0">@ViewBag.ActiveRequestsCount</h3>
+                <h3 class="fw-bold text-primary mb-0" data-dawy-counter>@ViewBag.ActiveRequestsCount</h3>
             </div>
         </div>
     </div>
@@ -46,7 +46,7 @@
                 <thead class="table-light">
                     <tr>
                         <th>اسم الصيدلية</th>
-                        <th>المدينة</th>
+                        <th>المحافظة / المدينة</th>
                         <th>العنوان</th>
                         <th>الهاتف</th>
                         <th>حالة الاعتماد</th>
@@ -58,7 +58,7 @@
                     {
                         <tr>
                             <td class="fw-bold">@item.PharmacyName</td>
-                            <td>@item.City</td>
+                            <td>@(!string.IsNullOrWhiteSpace(item.Governorate) ? $"{item.Governorate} — {item.City}" : item.City)</td>
                             <td>@item.Address</td>
                             <td>@item.PhoneNumber</td>
                             <td>

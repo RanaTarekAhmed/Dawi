@@ -141,6 +141,7 @@ namespace Dawi.Data
 
                 entity.Property(p => p.PharmacyName).IsRequired().HasMaxLength(150);
                 entity.Property(p => p.Address).IsRequired().HasMaxLength(300);
+                entity.Property(p => p.Governorate).IsRequired().HasMaxLength(100).HasDefaultValue(string.Empty);
                 entity.Property(p => p.PhoneNumber).IsRequired().HasMaxLength(20);
                 entity.Property(p => p.RegistrationStatus).IsRequired().HasMaxLength(30)
                     .HasDefaultValue(PharmacyRegistrationStatus.Pending);
@@ -173,6 +174,7 @@ namespace Dawi.Data
                 entity.Property(p => p.PlatformFee).HasPrecision(18, 2);
                 entity.Property(p => p.PharmacyPurchaseCost).HasPrecision(18, 2);
                 entity.Property(p => p.FinalBeneficiaryPrice).HasPrecision(18, 2);
+                entity.Property(p => p.Governorate).IsRequired().HasMaxLength(100).HasDefaultValue(string.Empty);
                 entity.Property(p => p.SellerPickupAddress).HasMaxLength(300);
                 entity.Property(p => p.Status).IsRequired().HasMaxLength(30);
                 entity.Property(p => p.ProductImageUrl).HasMaxLength(500);
@@ -205,8 +207,10 @@ namespace Dawi.Data
                 entity.Property(r => r.Status).IsRequired().HasMaxLength(30);
                 entity.Property(r => r.RejectionReason).HasMaxLength(500);
                 entity.Property(r => r.FeeAmount).HasPrecision(18, 2);
+                entity.Property(r => r.ShippingFee).HasPrecision(18, 2).HasDefaultValue(0m);
                 entity.Property(r => r.DeliveryMethod).IsRequired().HasMaxLength(30)
                     .HasDefaultValue(DeliveryMethods.PharmacyPickup);
+                entity.Property(r => r.Governorate).HasMaxLength(100);
                 entity.Property(r => r.DeliveryAddress).HasMaxLength(300);
                 entity.Property(r => r.RequestDate).HasDefaultValueSql("GETUTCDATE()");
                 entity.ToTable(t => t.HasCheckConstraint("CK_Request_RequestedQuantity", "[RequestedQuantity] > 0"));

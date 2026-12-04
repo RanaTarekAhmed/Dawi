@@ -17,17 +17,20 @@ namespace Dawi.Controllers
         private readonly IWebHostEnvironment _environment;
         private readonly EmailJsOptions _emailJs;
         private readonly ILogger<SupportController> _logger;
+        private readonly INotificationService _notificationService;
 
         public SupportController(
             DawiContext context,
             IWebHostEnvironment environment,
             IOptions<EmailJsOptions> emailJs,
-            ILogger<SupportController> logger)
+            ILogger<SupportController> logger,
+            INotificationService notificationService)
         {
             _context = context;
             _environment = environment;
             _emailJs = emailJs.Value;
             _logger = logger;
+            _notificationService = notificationService;
         }
 
         private int? CurrentUserId
@@ -114,14 +117,14 @@ namespace Dawi.Controllers
 
             _context.Complaints.Add(complaint);
 
-            await NotificationService.NotifyRoleAsync(
-                _context,
+            await _notificationService.QueueRoleAsync(
                 Roles.Admin,
                 "شكوى جديدة بانتظار المراجعة",
                 $"وصلت شكوى جديدة ({complaint.Type}) من {complaint.Name}. رقم المتابعة: {complaint.ReferenceNumber}",
                 "/Admin/Complaints");
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
 
             _logger.LogInformation("Complaint {Reference} created by {Email}",
                 complaint.ReferenceNumber, complaint.Email);
@@ -269,14 +272,14 @@ namespace Dawi.Controllers
 
             _context.Suggestions.Add(suggestion);
 
-            await NotificationService.NotifyRoleAsync(
-                _context,
+            await _notificationService.QueueRoleAsync(
                 Roles.Admin,
                 "مقترح جديد من المستخدمين",
                 $"أرسل {suggestion.Name} مقترحاً جديداً ({suggestion.Type}).",
                 "/Admin/Suggestions");
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
 
             _logger.LogInformation("Suggestion {Id} created by {Email}",
                 suggestion.SuggestionId, suggestion.Email);

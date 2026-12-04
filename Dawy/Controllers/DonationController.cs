@@ -18,15 +18,18 @@ namespace Dawi.Controllers
         private readonly DawiContext _context;
         private readonly IWebHostEnvironment _webHostEnvironment;
         private readonly IPricingCalculator _pricingCalculator;
+        private readonly INotificationService _notificationService;
 
         public DonationController(
             DawiContext context,
             IWebHostEnvironment webHostEnvironment,
-            IPricingCalculator pricingCalculator)
+            IPricingCalculator pricingCalculator,
+            INotificationService notificationService)
         {
             _context = context;
             _webHostEnvironment = webHostEnvironment;
             _pricingCalculator = pricingCalculator;
+            _notificationService = notificationService;
         }
 
         private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -56,6 +59,8 @@ namespace Dawi.Controllers
             ViewBag.PendingCount = allUserDonations.Count(p =>
                 p.Status == ProductStatus.AdminPending || p.Status == ProductStatus.Pending);
             ViewBag.RejectedCount = allUserDonations.Count(p => p.Status == ProductStatus.Rejected);
+            ViewBag.CompletedCount = await _context.Requests
+                .CountAsync(r => (User.IsInRole(Roles.Admin) || r.Product.DonorId == CurrentUserId) && r.CollectedAt != null);
 
             var filteredDonations = string.IsNullOrWhiteSpace(status)
                 ? allUserDonations
@@ -191,6 +196,20 @@ namespace Dawi.Controllers
                 }
             }
 
+            var resolvedGovernorate = string.Empty;
+            if (EgyptianGovernorates.IsValid(model.Governorate))
+            {
+                resolvedGovernorate = model.Governorate.Trim();
+            }
+            else if (pharmacy != null && !string.IsNullOrWhiteSpace(pharmacy.Governorate))
+            {
+                resolvedGovernorate = pharmacy.Governorate;
+            }
+            else
+            {
+                ModelState.AddModelError(nameof(model.Governorate), "يرجى اختيار المحافظة.");
+            }
+
             var effectiveSellerPrice = model.IsFreeDonation ? 0m : model.SellerPrice;
             var pricing = _pricingCalculator.Calculate(listingFlow, model.OriginalPharmacyPrice, effectiveSellerPrice);
             if (!pricing.IsValid)
@@ -217,7 +236,10 @@ namespace Dawi.Controllers
                     return View(model);
                 }
 
-                string uploadsFolder = Path.Combine(_webHostEnvironment.WebRootPath, "images", "products");
+                var webRoot = string.IsNullOrWhiteSpace(_webHostEnvironment.WebRootPath)
+                    ? Path.Combine(_webHostEnvironment.ContentRootPath, "wwwroot")
+                    : _webHostEnvironment.WebRootPath;
+                string uploadsFolder = Path.Combine(webRoot, "images", "products");
                 Directory.CreateDirectory(uploadsFolder);
 
                 string uniqueFileName = $"{Guid.NewGuid()}{ext}";
@@ -245,6 +267,7 @@ namespace Dawi.Controllers
                 PlatformFee = pricing.PlatformFee,
                 PharmacyPurchaseCost = pricing.PharmacyPurchaseCost,
                 FinalBeneficiaryPrice = pricing.FinalBeneficiaryPrice,
+                Governorate = resolvedGovernorate,
                 SellerPickupAddress = string.IsNullOrWhiteSpace(model.SellerPickupAddress)
                     ? null
                     : model.SellerPickupAddress.Trim(),
@@ -269,22 +292,14 @@ namespace Dawi.Controllers
                 ? $"لصالح صيدلية {pharmacy.PharmacyName}"
                 : "تبادل مباشر (C2C)";
 
-            await NotifyAdminsAsync(
+            await _notificationService.QueueRoleAsync(
+                Roles.Admin,
                 "عرض جديد ينتظر المراجعة الإدارية",
                 $"تمت إضافة '{product.ProductName}' (الكمية: {product.Quantity} — {targetLabel}). يرجى المراجعة.",
                 "/Admin/Products");
 
-            if (pharmacy?.PharmacistId.HasValue == true)
-            {
-                await NotificationService.NotifyUsersAsync(
-                    _context,
-                    new[] { pharmacy.PharmacistId.Value },
-                    "تبرع جديد موجّه لصيدليتك",
-                    $"تبرع '{product.ProductName}' (الكمية: {product.Quantity}) بانتظار المراجعة الإدارية قبل إحالته إليك للفحص.",
-                    "/Inspection");
-            }
-
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
 
             TempData["SuccessMessage"] = listingFlow == ListingFlows.DirectC2C && pharmacy == null
                 ? "تم إرسال عرض الجهاز/المستلزم الطبي بنجاح وهو الآن قيد المراجعة الإدارية قبل النشر المباشر."
@@ -329,15 +344,79 @@ namespace Dawi.Controllers
             request.CollectionDate ??= now;
             request.CollectedAt = now;
 
-            await NotificationService.NotifyUsersAsync(
-                _context,
+            await _notificationService.QueueUsersAsync(
                 new[] { request.BeneficiaryId },
                 "تم تأكيد تسليم طلبك",
                 $"أكد البائع تسليم '{request.Product.ProductName}' إليك بنجاح.",
                 "/Request/MyRequests");
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
             TempData["SuccessMessage"] = "تم تأكيد التسليم المباشر بنجاح.";
+            return RedirectToAction(nameof(Details), new { id = request.ProductId });
+        }
+
+        // POST: /Donation/RejectDirectRequest
+        [HttpPost]
+        [Authorize(Roles = Roles.Donor)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RejectDirectRequest(int requestId, string? reason)
+        {
+            var request = await _context.Requests
+                .Include(r => r.Product)
+                .FirstOrDefaultAsync(r => r.RequestId == requestId && r.Product.DonorId == CurrentUserId);
+
+            if (request == null)
+                return NotFound();
+
+            if (request.Product.ListingFlow != ListingFlows.DirectC2C || request.Product.PharmacyId.HasValue)
+            {
+                TempData["ErrorMessage"] = "رفض الطلبات المرتبطة بصيدلية يتم من خلال الصيدلي المختص.";
+                return RedirectToAction(nameof(Details), new { id = request.ProductId });
+            }
+
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                TempData["ErrorMessage"] = "يرجى كتابة سبب رفض الطلب لإبلاغ المستفيد.";
+                return RedirectToAction(nameof(Details), new { id = request.ProductId });
+            }
+
+            if (request.RejectionReason != null ||
+                request.CollectedAt != null ||
+                (request.Status != RequestStatus.Pending && request.Status != RequestStatus.Approved))
+            {
+                TempData["ErrorMessage"] = "لا يمكن رفض هذا الطلب.";
+                return RedirectToAction(nameof(Details), new { id = request.ProductId });
+            }
+
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            var cleanReason = reason.Trim();
+            request.Status = RequestStatus.Rejected;
+            request.RejectionReason = cleanReason;
+
+            await _context.Products
+                .Where(p => p.ProductId == request.ProductId)
+                .ExecuteUpdateAsync(update => update.SetProperty(
+                    p => p.Quantity, p => p.Quantity + request.RequestedQuantity));
+
+            await WriteAuditAsync(
+                "DirectRequestRejected",
+                nameof(Request),
+                request.RequestId,
+                $"Rejected by seller. Reason: {cleanReason}");
+
+            await _notificationService.QueueUsersAsync(
+                new[] { request.BeneficiaryId },
+                "تم رفض طلبك",
+                $"تم رفض طلبك المباشر للمنتج '{request.Product.ProductName}'. السبب: {cleanReason}",
+                "/Request/MyRequests");
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            await _notificationService.DispatchQueuedAsync();
+
+            TempData["SuccessMessage"] = "تم رفض الطلب وإرجاع الكمية للمخزون وإبلاغ المستفيد.";
             return RedirectToAction(nameof(Details), new { id = request.ProductId });
         }
 
@@ -376,31 +455,11 @@ namespace Dawi.Controllers
                 .ToListAsync();
 
             ViewBag.Pharmacies = new SelectList(verifiedPharmacies, "PharmacyId", "PharmacyName", selectedPharmacyId);
+            ViewBag.PharmacyGovernorates = verifiedPharmacies.ToDictionary(p => p.PharmacyId, p => p.Governorate);
+            ViewBag.Governorates = EgyptianGovernorates.All;
             ViewBag.PricingOptions = _pricingCalculator.Options;
             ViewBag.Taxonomy = MedicalCategories.AllDefinitions;
         }
-
-        private async Task NotifyAdminsAsync(string title, string message, string? link)
-        {
-            var adminIds = await _context.Users
-                .AsNoTracking()
-                .Where(u => u.Role == Roles.Admin && u.IsActive)
-                .Select(u => u.UserId)
-                .ToListAsync();
-
-            foreach (var adminId in adminIds)
-                await NotifyAsync(adminId, title, message, link);
-        }
-
-        private Task NotifyAsync(int userId, string title, string message, string? link) =>
-            _context.Notifications.AddAsync(new Notification
-            {
-                UserId = userId,
-                Title = title,
-                Message = message,
-                Link = link,
-                CreatedAt = DateTime.UtcNow
-            }).AsTask();
 
         private Task WriteAuditAsync(string action, string entityName, int entityId, string? details) =>
             _context.AuditLogs.AddAsync(new AuditLog

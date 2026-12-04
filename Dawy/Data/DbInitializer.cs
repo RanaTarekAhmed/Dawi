@@ -44,6 +44,7 @@ namespace Dawi.Data
                 {
                     Name = "صيدلية داوي التجريبية",
                     Address = "شارع النيل، وسط البلد",
+                    Governorate = "القاهرة",
                     City = "القاهرة",
                     Phone = "01000000002",
                     Lat = 30.0444,
@@ -53,6 +54,7 @@ namespace Dawi.Data
                 {
                     Name = "صيدلية الشفاء — مدينة نصر",
                     Address = "42 شارع عباس العقاد، مدينة نصر",
+                    Governorate = "القاهرة",
                     City = "القاهرة",
                     Phone = "01012345601",
                     Lat = 30.0561,
@@ -62,6 +64,7 @@ namespace Dawi.Data
                 {
                     Name = "صيدلية النور — المعادي",
                     Address = "18 شارع 9، المعادي",
+                    Governorate = "القاهرة",
                     City = "القاهرة",
                     Phone = "01012345602",
                     Lat = 29.9602,
@@ -71,6 +74,7 @@ namespace Dawi.Data
                 {
                     Name = "صيدلية الحياة — مصر الجديدة",
                     Address = "7 ميدان روكسي، مصر الجديدة",
+                    Governorate = "القاهرة",
                     City = "القاهرة",
                     Phone = "01012345603",
                     Lat = 30.0910,
@@ -90,6 +94,7 @@ namespace Dawi.Data
                     {
                         PharmacyName = seed.Name,
                         Address = seed.Address,
+                        Governorate = seed.Governorate,
                         City = seed.City,
                         PhoneNumber = seed.Phone,
                         Latitude = seed.Lat,
@@ -107,6 +112,10 @@ namespace Dawi.Data
                     {
                         existing.Latitude = seed.Lat;
                         existing.Longitude = seed.Lng;
+                    }
+                    if (string.IsNullOrWhiteSpace(existing.Governorate))
+                    {
+                        existing.Governorate = seed.Governorate;
                     }
                 }
 
@@ -137,6 +146,7 @@ namespace Dawi.Data
                         PlatformFee = 0m,
                         PharmacyPurchaseCost = 0m,
                         FinalBeneficiaryPrice = 0m,
+                        Governorate = "القاهرة",
                         Quantity = 20,
                         ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddYears(1)),
                         Status = ProductStatus.Approved,
@@ -157,6 +167,7 @@ namespace Dawi.Data
                         PlatformFee = 5m,
                         PharmacyPurchaseCost = 40m,
                         FinalBeneficiaryPrice = 100m,
+                        Governorate = "القاهرة",
                         SellerPickupAddress = "شارع التسعين، التجمع الخامس، القاهرة",
                         Quantity = 10,
                         ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddMonths(10)),
@@ -177,6 +188,7 @@ namespace Dawi.Data
                         PlatformFee = 0m,
                         PharmacyPurchaseCost = 0m,
                         FinalBeneficiaryPrice = 0m,
+                        Governorate = "القاهرة",
                         Quantity = 12,
                         ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddMonths(14)),
                         Status = ProductStatus.Approved,
@@ -192,10 +204,11 @@ namespace Dawi.Data
                         ListingFlow = ListingFlows.DirectC2C,
                         OriginalPharmacyPrice = 500m,
                         SellerPrice = 250m,
-                        ShippingFee = 100m,
-                        PlatformFee = 50m,
+                        ShippingFee = 0m,
+                        PlatformFee = 25m,
                         PharmacyPurchaseCost = 0m,
-                        FinalBeneficiaryPrice = 400m,
+                        FinalBeneficiaryPrice = 275m,
+                        Governorate = "القاهرة",
                         SellerPickupAddress = "ميدان الإسماعيلية، مصر الجديدة، القاهرة",
                         Quantity = 3,
                         ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddYears(2)),
@@ -221,6 +234,7 @@ namespace Dawi.Data
                         PlatformFee = 5m,
                         PharmacyPurchaseCost = 40m,
                         FinalBeneficiaryPrice = 100m,
+                        Governorate = "القاهرة",
                         SellerPickupAddress = "شارع مصطفى النحاس، مدينة نصر، القاهرة",
                         Quantity = 8,
                         ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddMonths(9)),
@@ -237,11 +251,12 @@ namespace Dawi.Data
                         ListingFlow = ListingFlows.DirectC2C,
                         OriginalPharmacyPrice = 200m,
                         SellerPrice = 100m,
-                        ShippingFee = 40m,
-                        PlatformFee = 20m,
+                        ShippingFee = 0m,
+                        PlatformFee = 10m,
                         PharmacyPurchaseCost = 0m,
-                        FinalBeneficiaryPrice = 160m,
-                        SellerPickupAddress = "شارع 9، المعادي، القاهرة",
+                        FinalBeneficiaryPrice = 110m,
+                        Governorate = "الجيزة",
+                        SellerPickupAddress = "شارع جامعة الدول، المهندسين، الجيزة",
                         Quantity = 4,
                         ExpiryDate = DateOnly.FromDateTime(DateTime.Today.AddYears(2)),
                         Status = ProductStatus.Approved,
@@ -251,6 +266,46 @@ namespace Dawi.Data
             }
 
             context.SaveChanges();
+
+            // Idempotent backfill for databases migrated from earlier versions
+            var pharmaciesNeedingGov = context.Pharmacies
+                .Where(p => p.Governorate == string.Empty)
+                .ToList();
+            foreach (var ph in pharmaciesNeedingGov)
+            {
+                ph.Governorate = EgyptianGovernorates.IsValid(ph.City) ? ph.City.Trim() : "القاهرة";
+            }
+
+            var productsNeedingMigration = context.Products
+                .Include(p => p.Pharmacy)
+                .Where(p => p.Governorate == string.Empty
+                         || (p.ListingFlow == ListingFlows.DirectC2C && p.ShippingFee > 0m))
+                .ToList();
+            foreach (var prod in productsNeedingMigration)
+            {
+                if (string.IsNullOrWhiteSpace(prod.Governorate))
+                {
+                    prod.Governorate = prod.Pharmacy != null && !string.IsNullOrWhiteSpace(prod.Pharmacy.Governorate)
+                        ? prod.Pharmacy.Governorate
+                        : "القاهرة";
+                }
+
+                if (prod.ListingFlow == ListingFlows.DirectC2C && prod.ShippingFee > 0m && prod.OriginalPharmacyPrice > 0m)
+                {
+                    prod.ShippingFee = 0m;
+                    prod.PlatformFee = prod.SellerPrice > 0m
+                        ? Math.Round(prod.OriginalPharmacyPrice * 0.05m, 2, MidpointRounding.AwayFromZero)
+                        : 0m;
+                    prod.FinalBeneficiaryPrice = prod.SellerPrice > 0m
+                        ? Math.Round(prod.SellerPrice + prod.PlatformFee, 2, MidpointRounding.AwayFromZero)
+                        : 0m;
+                }
+            }
+
+            if (pharmaciesNeedingGov.Count > 0 || productsNeedingMigration.Count > 0)
+            {
+                context.SaveChanges();
+            }
         }
 
         private static User CreateUser(IPasswordHasher<User> passwordHasher, string fullName, string email,

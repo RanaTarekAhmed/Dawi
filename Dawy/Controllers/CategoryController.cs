@@ -1,5 +1,6 @@
 using Dawi.Data;
 using Dawi.Models;
+using Dawi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -10,10 +11,12 @@ namespace Dawi.Controllers
     public class CategoryController : Controller
     {
         private readonly DawiContext _context;
+        private readonly IPricingCalculator _pricingCalculator;
 
-        public CategoryController(DawiContext context)
+        public CategoryController(DawiContext context, IPricingCalculator pricingCalculator)
         {
             _context = context;
+            _pricingCalculator = pricingCalculator;
         }
 
         // GET: /Category
@@ -24,6 +27,7 @@ namespace Dawi.Controllers
             string? subCategory,
             string? flow,
             string? search,
+            string? governorate,
             string? city,
             string? sortBy)
         {
@@ -66,6 +70,14 @@ namespace Dawi.Controllers
                     p.ProductName.Contains(trimmedSearch) ||
                     p.Category.Contains(trimmedSearch) ||
                     (p.SubCategory != null && p.SubCategory.Contains(trimmedSearch)));
+            }
+
+            if (!string.IsNullOrWhiteSpace(governorate) && governorate != "الكل")
+            {
+                var trimmedGov = governorate.Trim();
+                query = query.Where(p =>
+                    (p.Pharmacy != null && p.Pharmacy.Governorate == trimmedGov) ||
+                    (p.Pharmacy == null && p.Governorate == trimmedGov));
             }
 
             if (!string.IsNullOrWhiteSpace(city) && city != "الكل")
@@ -114,22 +126,18 @@ namespace Dawi.Controllers
             ViewBag.VetCount = vetCount;
             ViewBag.TotalAvailableCount = humanCount + vetCount;
             ViewBag.Cities = availableCities;
+            ViewBag.Governorates = EgyptianGovernorates.All;
+            ViewBag.PricingOptions = _pricingCalculator.Options;
             ViewBag.CurrentAudience = normalizedAudience;
             ViewBag.CurrentCategory = category;
             ViewBag.CurrentSubCategory = subCategory;
             ViewBag.CurrentFlow = flow;
             ViewBag.CurrentSearch = search;
+            ViewBag.CurrentGovernorate = governorate;
             ViewBag.CurrentCity = city;
             ViewBag.CurrentSort = sortBy;
 
             return View(products);
-        }
-
-        // GET: /Category/Browse?categoryName=أدوية
-        [HttpGet]
-        public IActionResult Browse(string categoryName)
-        {
-            return RedirectToAction(nameof(Index), new { category = categoryName });
         }
 
         // GET: /Category/Details/5
@@ -152,6 +160,7 @@ namespace Dawi.Controllers
             if (product == null)
                 return NotFound();
 
+            ViewBag.PricingOptions = _pricingCalculator.Options;
             return View(product);
         }
     }

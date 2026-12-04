@@ -58,6 +58,10 @@
                             </td>
                             <td>
                                 <div>@Dawi.Models.DeliveryMethods.GetLabel(req.DeliveryMethod)</div>
+                                @if (!string.IsNullOrWhiteSpace(req.Governorate))
+                                {
+                                    <small class="d-block text-muted">المحافظة: @req.Governorate (شحن: @req.ShippingFee.ToString("0.00") ج.م)</small>
+                                }
                                 @if (!string.IsNullOrWhiteSpace(req.DeliveryAddress))
                                 {
                                     <small class="text-muted">@req.DeliveryAddress</small>
@@ -74,19 +78,35 @@
                                           "Collected" => "info",
                                           _ => "light"
                                       })">@req.Status.ToString()</span>
+                                @if (req.CollectionDate.HasValue)
+                                {
+                                    <small class="d-block text-muted mt-1" dir="ltr">موعد: @req.CollectionDate.Value.ToString("yyyy/MM/dd HH:mm")</small>
+                                }
                             </td>
                             <td><small class="text-muted">@(req.RejectionReason ?? "-")</small></td>
                             <td>
                                 @if (req.Status.ToString() == "Pending" || req.Status.ToString() == "Approved")
                                 {
-                                    <form asp-action="Cancel" method="post" class="d-inline">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="id" value="@req.RequestId" />
-                                        <button type="submit" class="btn btn-sm btn-danger"
-                                                onclick="return confirm('هل أنت متأكد من إلغاء الطلب؟ سيتم إرجاع الكمية للمخزون.')">
-                                            إلغاء الطلب
-                                        </button>
-                                    </form>
+                                    var isDirectNoPharm = req.Product != null && req.Product.ListingFlow == Dawi.Models.ListingFlows.DirectC2C && !req.Product.PharmacyId.HasValue;
+                                    var canPayReq = !req.IsPaid && req.FeeAmount > 0 && req.RejectionReason == null && req.CollectedAt == null && (req.CollectionDate != null || isDirectNoPharm);
+
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @if (canPayReq)
+                                        {
+                                            <a asp-controller="Payment" asp-action="Details" asp-route-id="@req.RequestId" class="btn btn-sm btn-teal">ادفع الآن</a>
+                                        }
+                                        @if (req.CollectionDate == null && !req.IsPaid && req.CollectedAt == null)
+                                        {
+                                            <form asp-action="Cancel" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@req.RequestId" />
+                                                <button type="submit" class="btn btn-sm btn-danger"
+                                                        onclick="return confirm('هل أنت متأكد من إلغاء الطلب؟ سيتم إرجاع الكمية للمخزون.')">
+                                                    إلغاء الطلب
+                                                </button>
+                                            </form>
+                                        }
+                                    </div>
                                 }
                             </td>
                         </tr>

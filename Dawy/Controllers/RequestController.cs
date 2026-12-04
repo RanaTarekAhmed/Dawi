@@ -15,15 +15,21 @@ namespace Dawi.Controllers
         private readonly DawiContext _context;
         private readonly IWebHostEnvironment _environment;
         private readonly IPrescriptionReaderService _prescriptionReaderService;
+        private readonly IPricingCalculator _pricingCalculator;
+        private readonly INotificationService _notificationService;
 
         public RequestController(
             DawiContext context,
             IWebHostEnvironment environment,
-            IPrescriptionReaderService prescriptionReaderService)
+            IPrescriptionReaderService prescriptionReaderService,
+            IPricingCalculator pricingCalculator,
+            INotificationService notificationService)
         {
             _context = context;
             _environment = environment;
             _prescriptionReaderService = prescriptionReaderService;
+            _pricingCalculator = pricingCalculator;
+            _notificationService = notificationService;
         }
 
         // GET: /Request/Create?productId=5
@@ -35,27 +41,15 @@ namespace Dawi.Controllers
             if (product == null)
                 return NotFound();
 
-            ViewBag.Product = product;
-
-            return View(new RequestViewModel
+            var model = new RequestViewModel
             {
-                ProductId = product.ProductId,
-                ProductName = product.ProductName,
-                TargetAudience = product.TargetAudience,
-                Category = product.Category,
-                SubCategory = product.SubCategory,
-                ListingFlow = product.ListingFlow,
-                RequiresPrescription = MedicalCategories.RequiresPrescription(product.Category),
-                OriginalPharmacyPrice = product.OriginalPharmacyPrice,
-                FinalBeneficiaryPrice = product.FinalBeneficiaryPrice,
-                HasPharmacy = product.PharmacyId.HasValue,
-                PharmacyName = product.Pharmacy?.PharmacyName,
-                AvailableQuantity = product.Quantity,
                 DeliveryMethod = product.PharmacyId.HasValue
                     ? DeliveryMethods.PharmacyPickup
-                    : DeliveryMethods.HomeDelivery,
+                    : DeliveryMethods.SelfPickup,
                 Quantity = 1
-            });
+            };
+            PopulateProductDisplayFields(model, product);
+            return View(model);
         }
 
         // POST: /Request/Create
@@ -68,18 +62,7 @@ namespace Dawi.Controllers
             if (product == null)
                 return NotFound();
 
-            ViewBag.Product = product;
-            model.ProductName = product.ProductName;
-            model.TargetAudience = product.TargetAudience;
-            model.Category = product.Category;
-            model.SubCategory = product.SubCategory;
-            model.ListingFlow = product.ListingFlow;
-            model.RequiresPrescription = MedicalCategories.RequiresPrescription(product.Category);
-            model.OriginalPharmacyPrice = product.OriginalPharmacyPrice;
-            model.FinalBeneficiaryPrice = product.FinalBeneficiaryPrice;
-            model.HasPharmacy = product.PharmacyId.HasValue;
-            model.PharmacyName = product.Pharmacy?.PharmacyName;
-            model.AvailableQuantity = product.Quantity;
+            PopulateProductDisplayFields(model, product);
 
             if (model.RequiresPrescription &&
                 model.PrescriptionImage == null &&
@@ -94,17 +77,27 @@ namespace Dawi.Controllers
             {
                 ModelState.AddModelError(nameof(model.DeliveryMethod), "يرجى اختيار طريقة الاستلام أو التوصيل.");
             }
-            else if (!product.PharmacyId.HasValue && model.DeliveryMethod == DeliveryMethods.PharmacyPickup)
+            else
             {
-                ModelState.AddModelError(nameof(model.DeliveryMethod),
-                    "هذا المنتج متاح في المسار المباشر (C2C) بدون صيدلية، يرجى اختيار التوصيل للمنزل.");
+                if (!product.PharmacyId.HasValue && model.DeliveryMethod == DeliveryMethods.PharmacyPickup)
+                    model.DeliveryMethod = DeliveryMethods.SelfPickup;
+                else if (product.PharmacyId.HasValue && model.DeliveryMethod == DeliveryMethods.SelfPickup)
+                    model.DeliveryMethod = DeliveryMethods.PharmacyPickup;
             }
 
-            if (model.DeliveryMethod == DeliveryMethods.HomeDelivery &&
-                string.IsNullOrWhiteSpace(model.DeliveryAddress))
+            if (model.DeliveryMethod == DeliveryMethods.HomeDelivery)
             {
-                ModelState.AddModelError(nameof(model.DeliveryAddress),
-                    "عنوان التوصيل مطلوب عند اختيار التوصيل للمنزل.");
+                if (!EgyptianGovernorates.IsValid(model.Governorate))
+                {
+                    ModelState.AddModelError(nameof(model.Governorate),
+                        "يرجى اختيار المحافظة عند طلب التوصيل للمنزل.");
+                }
+
+                if (string.IsNullOrWhiteSpace(model.DeliveryAddress))
+                {
+                    ModelState.AddModelError(nameof(model.DeliveryAddress),
+                        "عنوان التوصيل مطلوب عند اختيار التوصيل للمنزل.");
+                }
             }
 
             // Validate the uploaded prescription image
@@ -175,7 +168,10 @@ namespace Dawi.Controllers
 
                 product = await GetAvailableProductAsync(model.ProductId);
                 if (product == null)
-                    return NotFound();
+                {
+                    TempData["Error"] = "عذراً، نفدت الكمية المتاحة من هذا المنتج للتو.";
+                    return RedirectToAction("Details", "Category", new { id = model.ProductId });
+                }
 
                 ViewBag.Product = product;
                 model.AvailableQuantity = product.Quantity;
@@ -206,7 +202,8 @@ namespace Dawi.Controllers
                 _ = await _prescriptionReaderService.ReadPrescriptionAsync(model.PrescriptionImageUrl);
             }
 
-            var totalFee = Math.Round(product.FinalBeneficiaryPrice * model.Quantity, 2, MidpointRounding.AwayFromZero);
+            var orderPricing = _pricingCalculator.CalculateOrderTotal(
+                product, model.Quantity, model.DeliveryMethod, model.Governorate);
             var isDirectWithoutPharmacy = product.ListingFlow == ListingFlows.DirectC2C && !product.PharmacyId.HasValue;
 
             _context.Requests.Add(new Request
@@ -215,20 +212,30 @@ namespace Dawi.Controllers
                 ProductId = model.ProductId,
                 RequestedQuantity = model.Quantity,
                 PrescriptionImageUrl = model.PrescriptionImageUrl,
-                DeliveryMethod = model.DeliveryMethod,
-                DeliveryAddress = model.DeliveryMethod == DeliveryMethods.HomeDelivery
+                DeliveryMethod = orderPricing.DeliveryMethod,
+                Governorate = orderPricing.DestinationGovernorate,
+                DeliveryAddress = orderPricing.DeliveryMethod == DeliveryMethods.HomeDelivery
                     ? model.DeliveryAddress?.Trim()
                     : null,
                 RequestDate = DateTime.UtcNow,
                 Status = isDirectWithoutPharmacy ? RequestStatus.Approved : RequestStatus.Pending,
-                FeeAmount = totalFee,
+                ShippingFee = orderPricing.ShippingFee,
+                FeeAmount = orderPricing.TotalFee,
                 IsPaid = false
             });
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            if (product.PharmacyId.HasValue)
+            if (isDirectWithoutPharmacy)
+            {
+                await _notificationService.NotifyUsersAsync(
+                    new[] { product.DonorId },
+                    "طلب مباشر جديد على منتجك",
+                    $"طلب أحد المستفيدين {model.Quantity} من '{product.ProductName}' للتبادل المباشر.",
+                    $"/Donation/Details/{product.ProductId}");
+            }
+            else if (product.PharmacyId.HasValue)
             {
                 var pharmacistId = await _context.Pharmacies
                     .Where(p => p.PharmacyId == product.PharmacyId.Value)
@@ -237,8 +244,7 @@ namespace Dawi.Controllers
 
                 if (pharmacistId.HasValue)
                 {
-                    await NotificationService.NotifyUsersAsync(
-                        _context,
+                    await _notificationService.NotifyUsersAsync(
                         new[] { pharmacistId.Value },
                         "طلب جديد على منتج في صيدليتك",
                         $"طلب المستفيد {model.Quantity} من '{product.ProductName}'. راجع الطلبات وحدد موعد الاستلام.",
@@ -246,18 +252,7 @@ namespace Dawi.Controllers
                 }
             }
 
-            await NotificationService.NotifyUsersAsync(
-                _context,
-                new[] { product.DonorId },
-                "تم طلب عرضك",
-                isDirectWithoutPharmacy
-                    ? $"طلب أحد المستفيدين {model.Quantity} من '{product.ProductName}' للتوصيل المباشر."
-                    : $"طلب أحد المستفيدين {model.Quantity} من تبرعك '{product.ProductName}'. سيُبلَّغ عند التسليم.",
-                "/Donation");
-
-            await _context.SaveChangesAsync();
-
-            TempData["Success"] = isDirectWithoutPharmacy && totalFee > 0
+            TempData["Success"] = isDirectWithoutPharmacy && orderPricing.TotalFee > 0
                 ? "تم تسجيل طلبك المباشر بنجاح! يمكنك إتمام الدفع الآن من صفحة المدفوعات."
                 : "تم إرسال طلبك بنجاح.";
             return RedirectToAction(nameof(MyRequests));
@@ -376,14 +371,24 @@ namespace Dawi.Controllers
             request.CollectionDate ??= now;
             request.CollectedAt = now;
 
-            await NotificationService.NotifyUsersAsync(
-                _context,
-                new[] { request.Product.DonorId },
-                "تم تسليم تبرعك",
-                $"تم تسليم '{request.Product.ProductName}' إلى المستفيد بنجاح. شكراً لمساهمتك.",
-                "/Donation");
+            await _notificationService.QueueUsersAsync(
+                new[] { request.BeneficiaryId },
+                "تم تأكيد تسليم طلبك",
+                $"تم تسليم '{request.Product.ProductName}' إليك بنجاح. نتمنى لك دوام الصحة.",
+                "/Request/MyRequests");
+
+            if (request.Product.DonorId != request.BeneficiaryId &&
+                (request.Product.ListingFlow == ListingFlows.PharmacyMediated || request.Product.PharmacyId.HasValue))
+            {
+                await _notificationService.QueueUsersAsync(
+                    new[] { request.Product.DonorId },
+                    "تم تسليم تبرعك",
+                    $"تم تسليم '{request.Product.ProductName}' إلى المستفيد بنجاح. شكراً لمساهمتك.",
+                    $"/Donation/Details/{request.ProductId}");
+            }
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
 
             TempData["Success"] = "تم تأكيد تسليم الطلب للمستفيد.";
             return RedirectToAction(nameof(PharmacyRequests));
@@ -420,20 +425,52 @@ namespace Dawi.Controllers
 
             await ReturnToStockAsync(request.ProductId, request.RequestedQuantity);
 
-            _context.Notifications.Add(new Notification
-            {
-                UserId = request.BeneficiaryId,
-                Title = "تم رفض طلبك",
-                Message = $"تم رفض طلبك للمنتج '{request.Product.ProductName}'. السبب: {cleanReason}",
-                Link = "/Request/MyRequests",
-                CreatedAt = DateTime.UtcNow
-            });
+            await _notificationService.QueueUsersAsync(
+                new[] { request.BeneficiaryId },
+                "تم رفض طلبك",
+                $"تم رفض طلبك للمنتج '{request.Product.ProductName}'. السبب: {cleanReason}",
+                "/Request/MyRequests");
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
+            await _notificationService.DispatchQueuedAsync();
 
             TempData["Success"] = "تم رفض الطلب وإرجاع الكمية للمخزون وإرسال إشعار للمستفيد.";
             return RedirectToAction(nameof(PharmacyRequests));
+        }
+
+        private void PopulateProductDisplayFields(RequestViewModel model, Product product)
+        {
+            var originGov = !string.IsNullOrWhiteSpace(product.Pharmacy?.Governorate)
+                ? product.Pharmacy!.Governorate
+                : product.Governorate;
+
+            var pickupAddress = product.Pharmacy != null
+                ? $"{product.Pharmacy.Governorate} - {product.Pharmacy.City} - {product.Pharmacy.Address}"
+                : (!string.IsNullOrWhiteSpace(product.SellerPickupAddress)
+                    ? $"{product.Governorate} - {product.SellerPickupAddress}"
+                    : product.Governorate);
+
+            ViewBag.Product = product;
+            ViewBag.PricingOptions = _pricingCalculator.Options;
+            ViewBag.Governorates = EgyptianGovernorates.All;
+
+            model.ProductId = product.ProductId;
+            model.ProductName = product.ProductName;
+            model.TargetAudience = product.TargetAudience;
+            model.Category = product.Category;
+            model.SubCategory = product.SubCategory;
+            model.ListingFlow = product.ListingFlow;
+            model.RequiresPrescription = MedicalCategories.RequiresPrescription(product.Category);
+            model.OriginalPharmacyPrice = product.OriginalPharmacyPrice;
+            model.SellerPrice = product.SellerPrice;
+            model.PlatformFee = product.PlatformFee;
+            model.FinalBeneficiaryPrice = product.FinalBeneficiaryPrice;
+            model.HasPharmacy = product.PharmacyId.HasValue;
+            model.PharmacyName = product.Pharmacy?.PharmacyName;
+            model.OriginGovernorate = string.IsNullOrWhiteSpace(originGov) ? "القاهرة" : originGov;
+            model.PickupAddress = pickupAddress;
+            model.AvailableQuantity = product.Quantity;
         }
 
         private int GetCurrentUserId()

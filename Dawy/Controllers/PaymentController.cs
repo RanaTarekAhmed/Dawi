@@ -12,10 +12,17 @@ namespace Dawi.Controllers
     public class PaymentController : Controller
     {
         private readonly DawiContext _context;
+        private readonly IPricingCalculator _pricingCalculator;
+        private readonly INotificationService _notificationService;
 
-        public PaymentController(DawiContext context)
+        public PaymentController(
+            DawiContext context,
+            IPricingCalculator pricingCalculator,
+            INotificationService notificationService)
         {
             _context = context;
+            _pricingCalculator = pricingCalculator;
+            _notificationService = notificationService;
         }
 
         private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -28,10 +35,12 @@ namespace Dawi.Controllers
                 .AsNoTracking()
                 .Include(r => r.Product)
                     .ThenInclude(p => p.Pharmacy)
-                .Where(r => r.BeneficiaryId == userId && r.FeeAmount > 0)
+                .Where(r => r.BeneficiaryId == userId && (r.FeeAmount > 0 || r.ShippingFee > 0 || r.IsPaid))
                 .OrderByDescending(r => r.RequestDate)
                 .ToListAsync();
 
+            ViewBag.PricingOptions = _pricingCalculator.Options;
+            ViewBag.Governorates = EgyptianGovernorates.All;
             return View(payments);
         }
 
@@ -51,7 +60,81 @@ namespace Dawi.Controllers
             if (payment == null)
                 return NotFound();
 
+            ViewBag.PricingOptions = _pricingCalculator.Options;
             return View(payment);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateDelivery(
+            int id,
+            string deliveryMethod,
+            string? governorate,
+            string? deliveryAddress)
+        {
+            var userId = CurrentUserId;
+
+            var request = await _context.Requests
+                .Include(r => r.Product)
+                    .ThenInclude(p => p.Pharmacy)
+                .FirstOrDefaultAsync(r => r.RequestId == id && r.BeneficiaryId == userId);
+
+            if (request == null)
+                return NotFound();
+
+            if (request.IsPaid || request.RejectionReason != null || request.CollectedAt != null || request.Status == RequestStatus.Cancelled)
+            {
+                TempData["ErrorMessage"] = "لا يمكن تعديل طريقة التوصيل لهذا الطلب.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (!DeliveryMethods.IsValid(deliveryMethod))
+            {
+                TempData["ErrorMessage"] = "طريقة التوصيل المختارة غير صالحة.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var normalizedMethod = deliveryMethod;
+            if (!request.Product.PharmacyId.HasValue && normalizedMethod == DeliveryMethods.PharmacyPickup)
+                normalizedMethod = DeliveryMethods.SelfPickup;
+            else if (request.Product.PharmacyId.HasValue && normalizedMethod == DeliveryMethods.SelfPickup)
+                normalizedMethod = DeliveryMethods.PharmacyPickup;
+
+            if (normalizedMethod == DeliveryMethods.HomeDelivery && !EgyptianGovernorates.IsValid(governorate))
+            {
+                TempData["ErrorMessage"] = "يرجى اختيار المحافظة عند طلب التوصيل للمنزل.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var resolvedAddress = string.IsNullOrWhiteSpace(deliveryAddress)
+                ? request.DeliveryAddress
+                : deliveryAddress.Trim();
+
+            if (normalizedMethod == DeliveryMethods.HomeDelivery && string.IsNullOrWhiteSpace(resolvedAddress))
+            {
+                TempData["ErrorMessage"] = "يرجى إدخال عنوان التوصيل عند اختيار التوصيل للمنزل.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var orderPricing = _pricingCalculator.CalculateOrderTotal(
+                request.Product,
+                request.RequestedQuantity,
+                normalizedMethod,
+                governorate);
+
+            request.DeliveryMethod = orderPricing.DeliveryMethod;
+            request.Governorate = orderPricing.DestinationGovernorate;
+            request.DeliveryAddress = orderPricing.DeliveryMethod == DeliveryMethods.HomeDelivery
+                ? resolvedAddress
+                : null;
+
+            request.ShippingFee = orderPricing.ShippingFee;
+            request.FeeAmount = orderPricing.TotalFee;
+
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = $"تم تحديث طريقة التوصيل لـ '{request.Product.ProductName}' — الإجمالي المحدث: {request.FeeAmount:0.00} ج.م.";
+            return RedirectToAction(nameof(Index));
         }
 
         [HttpPost]
@@ -76,17 +159,27 @@ namespace Dawi.Controllers
                 var paidRequest = await _context.Requests
                     .AsNoTracking()
                     .Include(r => r.Product)
+                        .ThenInclude(p => p.Pharmacy)
                     .FirstOrDefaultAsync(r => r.RequestId == id);
 
                 if (paidRequest != null)
                 {
-                    await NotificationService.NotifyUsersAsync(
-                        _context,
-                        new[] { paidRequest.Product.DonorId },
-                        "تم سداد قيمة الطلب",
-                        $"سُجِّل سداد قيمة '{paidRequest.Product.ProductName}' ({paidRequest.FeeAmount:0.00} ج.م) من المستفيد.",
-                        "/Donation");
-                    await _context.SaveChangesAsync();
+                    if (paidRequest.Product.PharmacyId.HasValue && paidRequest.Product.Pharmacy?.PharmacistId is int pharmacistId)
+                    {
+                        await _notificationService.NotifyUsersAsync(
+                            new[] { pharmacistId },
+                            "تم سداد رسوم الطلب",
+                            $"سُجِّل سداد قيمة '{paidRequest.Product.ProductName}' ({paidRequest.FeeAmount:0.00} ج.م) من المستفيد. الطلب جاهز لتأكيد التسليم.",
+                            $"/Collection/Details/{paidRequest.RequestId}");
+                    }
+                    else
+                    {
+                        await _notificationService.NotifyUsersAsync(
+                            new[] { paidRequest.Product.DonorId },
+                            "تم سداد قيمة الطلب المباشر",
+                            $"سُجِّل سداد قيمة '{paidRequest.Product.ProductName}' ({paidRequest.FeeAmount:0.00} ج.م) من المستفيد. يمكنك الآن تأكيد التسليم.",
+                            $"/Donation/Details/{paidRequest.ProductId}");
+                    }
                 }
 
                 TempData["SuccessMessage"] = "تم تسجيل الدفع بنجاح.";

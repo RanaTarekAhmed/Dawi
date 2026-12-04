@@ -60,6 +60,20 @@
                     <td>@Model.RequestedQuantity عبوة</td>
                 </tr>
                 <tr>
+                    <th class="bg-light">طريقة الاستلام / التوصيل</th>
+                    <td>
+                        @Dawi.Models.DeliveryMethods.GetLabel(Model.DeliveryMethod)
+                        @if (!string.IsNullOrWhiteSpace(Model.Governorate))
+                        {
+                            <span class="text-muted small">(@Model.Governorate)</span>
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <th class="bg-light">رسوم الشحن</th>
+                    <td>@Model.ShippingFee.ToString("0.00") ج.م</td>
+                </tr>
+                <tr>
                     <th class="bg-light">تاريخ الطلب</th>
                     <td dir="ltr" style="text-align: right;">@Model.RequestDate.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
                 </tr>
