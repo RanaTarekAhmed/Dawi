@@ -1,0 +1,289 @@
+/* ================================================================
+   Dawy Medical-Grade UI Motion & Micro-Interactions
+   RTL-aware | Light & Dark Theme Tokens | prefers-reduced-motion
+   ================================================================ */
+
+html,
+body {
+    overflow-x: clip;
+    max-width: 100%;
+}
+
+/* Smooth Light/Dark theme cross-fade */
+body,
+.dawy-navbar,
+.dawy-card,
+.dawy-footer,
+.dawy-sidebar,
+.dawy-features-bar,
+.dawy-hero-wrapper,
+.gate-card,
+.form-control,
+.form-select,
+.dropdown-menu,
+.list-group-item,
+.table {
+    transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+/* ---------- Staggered Entrance Reveal (fade-up) ---------- */
+.dawy-motion-ready .dawy-reveal:not(.is-visible) {
+    opacity: 0;
+    transform: translateY(14px);
+    will-change: opacity, transform;
+}
+
+.dawy-motion-ready .dawy-reveal {
+    transition: opacity 350ms cubic-bezier(0.22, 1, 0.36, 1) var(--dawy-stagger, 0ms),
+                transform 350ms cubic-bezier(0.22, 1, 0.36, 1) var(--dawy-stagger, 0ms),
+                background-color 0.25s ease,
+                color 0.25s ease,
+                border-color 0.25s ease,
+                box-shadow 220ms ease;
+}
+
+.dawy-motion-ready .dawy-reveal.is-visible {
+    opacity: 1;
+    transform: none;
+    will-change: auto;
+}
+
+/* ---------- Tactile Card & Button Polish ---------- */
+.dawy-card,
+.catalog-product-card,
+.gate-card {
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 220ms ease,
+                border-color 220ms ease,
+                background-color 0.25s ease,
+                color 0.25s ease;
+}
+
+.dawy-card:not(:has(table)):not(:has(form)):not(#pharmacyMapCard):hover,
+.catalog-product-card:hover,
+.dawy-stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 28px -6px rgba(15, 118, 110, 0.14), 0 4px 10px -2px rgba(15, 118, 110, 0.06);
+    border-color: rgba(15, 118, 110, 0.28);
+}
+
+[data-bs-theme="dark"] .dawy-card:not(:has(table)):not(:has(form)):not(#pharmacyMapCard):hover,
+[data-bs-theme="dark"] .catalog-product-card:hover,
+[data-bs-theme="dark"] .dawy-stat-card:hover {
+    box-shadow: 0 14px 30px -6px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(94, 234, 212, 0.22);
+    border-color: rgba(94, 234, 212, 0.35);
+}
+
+.btn {
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+                background-color 0.2s ease,
+                border-color 0.2s ease,
+                color 0.2s ease,
+                box-shadow 0.2s ease;
+}
+
+.btn:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+.btn:focus-visible,
+.nav-link:focus-visible,
+.theme-toggle:focus-visible {
+    outline: 2px solid var(--dawy-teal);
+    outline-offset: 2px;
+}
+
+/* ---------- Navbar & Sidebar Active Transitions ---------- */
+.dawy-navbar .nav-link {
+    border-radius: 8px;
+    padding: 0.42rem 0.72rem;
+    transition: color 0.2s ease, background-color 0.2s ease, transform 180ms ease;
+}
+
+.dawy-navbar .nav-link:hover {
+    background-color: var(--dawy-teal-light);
+}
+
+.dawy-navbar .nav-link.active {
+    background-color: var(--dawy-teal-light);
+    color: var(--dawy-teal-dark) !important;
+    font-weight: 700;
+}
+
+.dawy-sidebar .nav-link {
+    transition: background-color 0.2s ease, color 0.2s ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dawy-sidebar .nav-link:hover {
+    transform: translateX(-3px);
+}
+
+/* ---------- Live SignalR Bell, Pulse Dot & RTL Toast ---------- */
+@keyframes dawyBellRing {
+    0% { transform: rotate(0deg); }
+    18% { transform: rotate(15deg); }
+    36% { transform: rotate(-13deg); }
+    54% { transform: rotate(9deg); }
+    72% { transform: rotate(-5deg); }
+    100% { transform: rotate(0deg); }
+}
+
+.dawy-bell-ring {
+    display: inline-block;
+    transform-origin: top center;
+    animation: dawyBellRing 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes dawyBadgePulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.45);
+    }
+    65% {
+        box-shadow: 0 0 0 7px rgba(220, 53, 69, 0);
+    }
+}
+
+.dawy-notif-pulse {
+    animation: dawyBadgePulse 2.2s ease-out infinite;
+}
+
+.dawy-notif-pulse-dot {
+    position: absolute;
+    bottom: 4px;
+    right: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #10b981;
+    border: 1.5px solid var(--dawy-surface);
+    animation: dawyDotPulse 1.8s ease-out infinite;
+}
+
+@keyframes dawyDotPulse {
+    0%, 100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    50% {
+        transform: scale(1.28);
+        opacity: 0.72;
+    }
+}
+
+.dawy-notif-dropdown {
+    width: min(350px, calc(100vw - 24px));
+    max-height: 430px;
+    overflow-y: auto;
+    background-color: var(--dawy-surface);
+    border: 1px solid var(--dawy-border);
+    border-radius: 14px;
+}
+
+.dawy-notif-new-item {
+    animation: dawyAlertIn 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dawy-toast-container {
+    z-index: 1090;
+    max-width: min(370px, calc(100vw - 24px));
+}
+
+@keyframes dawyToastSlideIn {
+    from {
+        opacity: 0;
+        transform: translateX(-18px) translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0) translateY(0);
+    }
+}
+
+.dawy-live-toast {
+    background-color: var(--dawy-surface);
+    color: var(--dawy-text);
+    border: 1px solid var(--dawy-border);
+    border-inline-start: 4px solid var(--dawy-teal-solid);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+    animation: dawyToastSlideIn 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-bs-theme="dark"] .dawy-live-toast {
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.dawy-live-toast .toast-header {
+    background-color: var(--dawy-surface-alt);
+    color: var(--dawy-text);
+    border-bottom-color: var(--dawy-border);
+    border-top-left-radius: 11px;
+    border-top-right-radius: 8px;
+}
+
+[data-bs-theme="dark"] .dawy-live-toast .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+/* ---------- TempData Alert Smooth Entrance ---------- */
+@keyframes dawyAlertIn {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.dawy-page-content .alert:not(.d-none):not(#flowAlertBox):not(#pricingErrorBanner):not(#routeInfoBar):not(#pickupInfoBanner) {
+    animation: dawyAlertIn 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------- Home Stats Strip ---------- */
+.dawy-stats-strip {
+    background: var(--dawy-surface);
+    border: 1px solid var(--dawy-border);
+    border-radius: 16px;
+    box-shadow: var(--dawy-shadow);
+}
+
+.dawy-stats-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background-color: var(--dawy-teal-light);
+    color: var(--dawy-teal);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+/* ---------- Reduced Motion Respect ---------- */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    .dawy-motion-ready .dawy-reveal,
+    .dawy-motion-ready .dawy-reveal:not(.is-visible) {
+        opacity: 1 !important;
+        transform: none !important;
+    }
+
+    .dawy-card:hover,
+    .catalog-product-card:hover,
+    .dawy-stat-card:hover,
+    .btn:active,
+    .dawy-sidebar .nav-link:hover {
+        transform: none !important;
+    }
+}

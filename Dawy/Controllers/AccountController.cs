@@ -25,6 +25,7 @@ namespace Dawi.Controllers
         private readonly IEmailSender _emailSender;
         private readonly ILogger<AccountController> _logger;
         private readonly IConfiguration _configuration;
+        private readonly INotificationService _notificationService;
 
         public AccountController(
             DawiContext context,
@@ -33,7 +34,8 @@ namespace Dawi.Controllers
             OtpService otpService,
             IEmailSender emailSender,
             ILogger<AccountController> logger,
-            IConfiguration configuration)
+            IConfiguration configuration,
+            INotificationService notificationService)
         {
             _context = context;
             _passwordHasher = passwordHasher;
@@ -42,6 +44,7 @@ namespace Dawi.Controllers
             _emailSender = emailSender;
             _logger = logger;
             _configuration = configuration;
+            _notificationService = notificationService;
         }
 
         private bool GoogleEnabled =>
@@ -132,6 +135,9 @@ namespace Dawi.Controllers
                 if (string.IsNullOrWhiteSpace(model.PharmacyAddress))
                     ModelState.AddModelError(nameof(model.PharmacyAddress), "عنوان الصيدلية مطلوب.");
 
+                if (!EgyptianGovernorates.IsValid(model.PharmacyGovernorate))
+                    ModelState.AddModelError(nameof(model.PharmacyGovernorate), "يرجى اختيار محافظة الصيدلية.");
+
                 if (string.IsNullOrWhiteSpace(model.PharmacyCity))
                     ModelState.AddModelError(nameof(model.PharmacyCity), "مدينة الصيدلية مطلوبة.");
 
@@ -204,6 +210,7 @@ namespace Dawi.Controllers
                 {
                     PharmacyName = model.PharmacyName!.Trim(),
                     Address = model.PharmacyAddress!.Trim(),
+                    Governorate = model.PharmacyGovernorate!.Trim(),
                     City = model.PharmacyCity!.Trim(),
                     PhoneNumber = model.PharmacyPhoneNumber!.Trim(),
                     IsVerified = false,
@@ -227,11 +234,11 @@ namespace Dawi.Controllers
 
             if (requstedRole == Roles.Pharmacist)
             {
-                await NotifyAdminsAsync(
+                await _notificationService.NotifyRoleAsync(
+                    Roles.Admin,
                     "صيدلية جديدة بانتظار المراجعة",
                     $"تم تسجيل الصيدلية '{model.PharmacyName!.Trim()}' ورفع أوراقها. يرجى المراجعة قبل الاعتماد.",
                     "/Admin/Pharmacies");
-                await _context.SaveChangesAsync();
             }
 
             await SendVerificationOtpAsync(user);
@@ -591,30 +598,6 @@ namespace Dawi.Controllers
 
             return $"{visible}***@{domain}";
         }
-
-        private async Task NotifyAdminsAsync(string title, string message, string? link)
-        {
-            var adminIds = await _context.Users
-                .AsNoTracking()
-                .Where(u => u.Role == Roles.Admin && u.IsActive)
-                .Select(u => u.UserId)
-                .ToListAsync();
-
-            foreach (var adminId in adminIds)
-            {
-                await NotifyAsync(adminId, title, message, link);
-            }
-        }
-
-        private Task NotifyAsync(int userId, string title, string message, string? link) =>
-            _context.Notifications.AddAsync(new Notification
-            {
-                UserId = userId,
-                Title = title,
-                Message = message,
-                Link = link,
-                CreatedAt = DateTime.UtcNow
-            }).AsTask();
 
         private async Task SignInUserAsync(User user, bool isPersistent)
         {

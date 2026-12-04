@@ -257,6 +257,13 @@ namespace Dawi.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("Governorate")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("IdentityDocumentUrl")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -338,6 +345,13 @@ namespace Dawi.Migrations
                     b.Property<decimal>("FinalBeneficiaryPrice")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Governorate")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasDefaultValue("");
 
                     b.Property<string>("ListingFlow")
                         .IsRequired()
@@ -452,6 +466,10 @@ namespace Dawi.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("Governorate")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<bool>("IsPaid")
                         .HasColumnType("bit");
 
@@ -473,6 +491,12 @@ namespace Dawi.Migrations
 
                     b.Property<int>("RequestedQuantity")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("ShippingFee")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
 
                     b.Property<string>("Status")
                         .IsRequired()

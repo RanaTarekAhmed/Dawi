@@ -23,31 +23,65 @@
     }
     else
     {
-        <div class="list-group shadow-sm">
-            @foreach (var n in Model)
-            {
-                <div class="list-group-item d-flex justify-content-between align-items-start @(n.IsRead ? "" : "list-group-item-success")">
-                    <div class="ms-3">
-                        <div class="@(n.IsRead ? "" : "fw-bold")">@n.Title</div>
-                        <div class="small text-secondary">@n.Message</div>
-                        <small class="text-muted">@n.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</small>
+        <div class="dawy-card overflow-hidden">
+            <div class="list-group list-group-flush">
+                @foreach (var n in Model)
+                {
+                    <div class="list-group-item d-flex flex-wrap justify-content-between align-items-start gap-2 @(n.IsRead ? "" : "bg-teal-light")">
+                        <div class="ms-3">
+                            <div class="@(n.IsRead ? "" : "fw-bold")">@n.Title</div>
+                            <div class="small text-secondary">@n.Message</div>
+                            <small class="text-muted">@n.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</small>
+                        </div>
+                        <div class="d-flex gap-2">
+                            @if (!string.IsNullOrWhiteSpace(n.Link))
+                            {
+                                <a href="@n.Link"
+                                   class="btn btn-sm btn-outline-teal js-notif-page-open"
+                                   data-id="@n.NotificationId"
+                                   data-unread="@(!n.IsRead ? "1" : "0")">فتح</a>
+                            }
+                            @if (!n.IsRead)
+                            {
+                                <form asp-action="MarkAsRead" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@n.NotificationId" />
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">مقروء</button>
+                                </form>
+                            }
+                        </div>
                     </div>
-                    <div class="d-flex gap-2">
-                        @if (!string.IsNullOrWhiteSpace(n.Link))
-                        {
-                            <a href="@n.Link" class="btn btn-sm btn-outline-teal">فتح</a>
-                        }
-                        @if (!n.IsRead)
-                        {
-                            <form asp-action="MarkAsRead" method="post">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="id" value="@n.NotificationId" />
-                                <button type="submit" class="btn btn-sm btn-outline-secondary">مقروء</button>
-                            </form>
-                        }
-                    </div>
-                </div>
-            }
+                }
+            </div>
         </div>
     }
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+            var token = tokenEl ? tokenEl.value : '';
+            document.querySelectorAll('.js-notif-page-open[data-unread="1"]').forEach(function (linkEl) {
+                linkEl.addEventListener('click', function (e) {
+                    var href = linkEl.getAttribute('href');
+                    var id = linkEl.getAttribute('data-id');
+                    if (!href || !id || !token) return;
+                    e.preventDefault();
+                    fetch('/Notification/MarkAsRead', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'RequestVerificationToken': token
+                        },
+                        body: 'id=' + encodeURIComponent(id)
+                    }).finally(function () {
+                        window.location.href = href;
+                    });
+                });
+            });
+        })();
+    </script>
+}

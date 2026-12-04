@@ -18,7 +18,7 @@
                 <nav class="nav flex-column">
                     <a class="nav-link active" asp-controller="Donation" asp-action="Index"><i class="bi bi-house-door"></i> الرئيسية</a>
                     <a class="nav-link" asp-controller="Donation" asp-action="Create"><i class="bi bi-box2-heart"></i> التبرعات</a>
-                    <a class="nav-link" asp-controller="Category" asp-action="Index"><i class="bi bi-Grid"></i> المنتجات</a>
+                    <a class="nav-link" asp-controller="Category" asp-action="Index"><i class="bi bi-grid"></i> المنتجات</a>
                     <a class="nav-link" asp-controller="Pharmacy" asp-action="Index"><i class="bi bi-hospital"></i> الصيدليات</a>
                 </nav>
             </div>
@@ -30,6 +30,21 @@
 
     <!-- محتوى لوحة المتبرع -->
     <div class="col-lg-9">
+        @if (TempData["SuccessMessage"] != null)
+        {
+            <div class="alert alert-success alert-dismissible fade show rounded-3 mb-3" role="alert">
+                @TempData["SuccessMessage"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        }
+        @if (TempData["ErrorMessage"] != null)
+        {
+            <div class="alert alert-danger alert-dismissible fade show rounded-3 mb-3" role="alert">
+                @TempData["ErrorMessage"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        }
+
         <!-- البانر الترحيبي -->
         <div class="dawy-card dawy-highlight-card p-4 mb-4 d-flex justify-content-between align-items-center">
             <div>
@@ -45,7 +60,7 @@
                 <div class="dawy-card p-3 d-flex justify-content-between align-items-center">
                     <div>
                         <div class="text-muted small">إجمالي تبرعاتك</div>
-                        <h3 class="fw-bold mb-0 mt-1">@ViewBag.TotalDonations</h3>
+                        <h3 class="fw-bold mb-0 mt-1" data-dawy-counter>@ViewBag.TotalDonations</h3>
                     </div>
                     <div class="bg-teal-light text-teal p-2 px-3 rounded-3"><i class="bi bi-person-heart fs-4"></i></div>
                 </div>
@@ -54,7 +69,7 @@
                 <div class="dawy-card p-3 d-flex justify-content-between align-items-center">
                     <div>
                         <div class="text-muted small">الطلبات الحالية</div>
-                        <h3 class="fw-bold mb-0 mt-1">@ViewBag.PendingCount</h3>
+                        <h3 class="fw-bold mb-0 mt-1" data-dawy-counter>@ViewBag.PendingCount</h3>
                     </div>
                     <div class="bg-teal-light text-teal p-2 px-3 rounded-3"><i class="bi bi-hourglass-split fs-4"></i></div>
                 </div>
@@ -63,7 +78,7 @@
                 <div class="dawy-card p-3 d-flex justify-content-between align-items-center">
                     <div>
                         <div class="text-muted small">المنتجات المتاحة</div>
-                        <h3 class="fw-bold mb-0 mt-1">@ViewBag.ApprovedCount</h3>
+                        <h3 class="fw-bold mb-0 mt-1" data-dawy-counter>@ViewBag.ApprovedCount</h3>
                     </div>
                     <div class="bg-teal-light text-teal p-2 px-3 rounded-3"><i class="bi bi-capsule fs-4"></i></div>
                 </div>
@@ -72,7 +87,7 @@
                 <div class="dawy-card p-3 d-flex justify-content-between align-items-center">
                     <div>
                         <div class="text-muted small">الطلبات المكتملة</div>
-                        <h3 class="fw-bold mb-0 mt-1">@ViewBag.ApprovedCount</h3>
+                        <h3 class="fw-bold mb-0 mt-1" data-dawy-counter>@ViewBag.CompletedCount</h3>
                     </div>
                     <div class="bg-teal-light text-teal p-2 px-3 rounded-3"><i class="bi bi-check2-circle fs-4"></i></div>
                 </div>
@@ -116,17 +131,21 @@
                                             </small>
                                         </td>
                                         <td>
-                                            @if (item.Status == "Approved" || item.Status == "مقبول")
+                                            @if (item.Status == ProductStatus.Approved)
                                             {
                                                 <span class="badge-approved">مقبول</span>
                                             }
-                                            else if (item.Status == "Rejected" || item.Status == "مرفوض")
+                                            else if (item.Status == ProductStatus.Rejected)
                                             {
                                                 <span class="badge-rejected">مرفوض</span>
                                             }
+                                            else if (item.Status == ProductStatus.Pending)
+                                            {
+                                                <span class="badge-pending">بانتظار فحص الصيدلية</span>
+                                            }
                                             else
                                             {
-                                                <span class="badge-pending">قيد المراجعة</span>
+                                                <span class="badge-pending">بانتظار مراجعة الإدارة</span>
                                             }
                                         </td>
                                         <td class="text-muted small">@item.CreatedAt.ToString("yyyy/MM/dd")</td>

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Dawi.Data;
 using Dawi.Models;
+using Dawi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,11 +14,16 @@ namespace Dawi.Controllers
     {
         private readonly DawiContext _context;
         private readonly EmailJsOptions _emailJs;
+        private readonly INotificationService _notificationService;
 
-        public AdminController(DawiContext context, IOptions<EmailJsOptions> emailJs)
+        public AdminController(
+            DawiContext context,
+            IOptions<EmailJsOptions> emailJs,
+            INotificationService notificationService)
         {
             _context = context;
             _emailJs = emailJs.Value;
+            _notificationService = notificationService;
         }
 
         [HttpGet]
@@ -182,10 +188,15 @@ namespace Dawi.Controllers
                 var message = verified
                     ? $"تمت مراجعة أوراق صيدليتك '{pharmacy.PharmacyName}' واعتمادها. يمكنك الآن استقبال التبرعات."
                     : "تم إلغاء اعتماد صيدليتك.";
-                await NotifyAsync(pharmacy.PharmacistId.Value, title, message, "/Pharmacy/MyPharmacies");
+                await _notificationService.QueueUsersAsync(
+                    new[] { pharmacy.PharmacistId.Value },
+                    title,
+                    message,
+                    "/Pharmacy/MyPharmacies");
             }
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
             TempData["Success"] = verified ? "تمت مراجعة الأوراق واعتماد الصيدلية." : "تم إلغاء اعتماد الصيدلية.";
             return RedirectToAction(nameof(Pharmacies));
         }
@@ -217,11 +228,16 @@ namespace Dawi.Controllers
             await WriteAuditAsync("PharmacyRegistrationRejected", nameof(Pharmacy), id, cleanReason);
 
             if (pharmacy.PharmacistId.HasValue)
-                await NotifyAsync(pharmacy.PharmacistId.Value, "رفض أوراق الصيدلية",
+            {
+                await _notificationService.QueueUsersAsync(
+                    new[] { pharmacy.PharmacistId.Value },
+                    "رفض أوراق الصيدلية",
                     $"تم رفض أوراق صيدليتك '{pharmacy.PharmacyName}'. السبب: {cleanReason}. يمكنك تعديل الأوراق وإعادة الإرسال.",
                     "/Pharmacy/Edit/" + id);
+            }
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
             TempData["Success"] = "تم رفض أوراق التقديم وإبلاغ الصيدلي بالسبب.";
             return RedirectToAction(nameof(Pharmacies));
         }
@@ -242,11 +258,16 @@ namespace Dawi.Controllers
             await WriteAuditAsync("PharmacyRegistrationReopened", nameof(Pharmacy), id, "Reopened for review");
 
             if (pharmacy.PharmacistId.HasValue)
-                await NotifyAsync(pharmacy.PharmacistId.Value, "إعادة فتح مراجعة الصيدلية",
+            {
+                await _notificationService.QueueUsersAsync(
+                    new[] { pharmacy.PharmacistId.Value },
+                    "إعادة فتح مراجعة الصيدلية",
                     "تمت إعادة طلب مراجعة صيدليتك. تأكد من تحديث الأوراق إذا لزم الأمر.",
                     "/Pharmacy/Edit/" + id);
+            }
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
             TempData["Success"] = "تمت إعادة الصيدلية إلى قائمة المراجعة.";
             return RedirectToAction(nameof(Pharmacies));
         }
@@ -272,11 +293,6 @@ namespace Dawi.Controllers
             return View(products);
         
     }
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public Task<IActionResult> SetProductStatus(int id, string status, string? reason = null) =>
-            ModerateProduct(id, status, reason);
 
         [HttpPost]
         [ValidateAntiForgeryToken]
@@ -319,16 +335,18 @@ namespace Dawi.Controllers
                     await WriteAuditAsync("AdminDirectListingApproved", nameof(Product), id,
                         $"Direct C2C listing approved directly for catalog: {product.ProductName}");
 
-                    await NotifyAsync(product.DonorId, "تم اعتماد ونشر عرضك",
+                    await _notificationService.QueueUsersAsync(
+                        new[] { product.DonorId },
+                        "تم اعتماد ونشر عرضك",
                         $"تمت مراجعة واعتماد عرضك المباشر '{product.ProductName}' وأصبح متاحاً للمستفيدين الآن.",
-                        "/Donation");
+                        $"/Donation/Details/{product.ProductId}");
 
-                    await Dawi.Services.NotificationService.NotifyRoleAsync(
-                        _context,
+                    await _notificationService.QueueRoleAsync(
                         Roles.Beneficiary,
                         "مستلزم/جهاز طبي متاح الآن",
                         $"أصبح '{product.ProductName}' متاحاً للتبادل المباشر بكمية {product.Quantity}.",
-                        $"/Category/Details/{product.ProductId}");
+                        $"/Category/Details/{product.ProductId}",
+                        excludeUserIds: new[] { product.DonorId });
 
                     TempData["Success"] = "تم اعتماد العرض المباشر (C2C) ونشره في الكتالوج.";
                 }
@@ -341,13 +359,19 @@ namespace Dawi.Controllers
 
                     var pharmacistId = product.Pharmacy?.PharmacistId;
                     if (pharmacistId.HasValue)
-                        await NotifyAsync(pharmacistId.Value, "تبرع جديد بانتظار الفحص",
+                    {
+                        await _notificationService.QueueUsersAsync(
+                            new[] { pharmacistId.Value },
+                            "تبرع جديد بانتظار الفحص",
                             $"اجتاز تبرع '{product.ProductName}' المراجعة الإدارية وهو بانتظار فحصك في الصيدلية.",
-                            "/Inspection");
+                            $"/Inspection/Details/{product.ProductId}");
+                    }
 
-                    await NotifyAsync(product.DonorId, "تحديث حالة التبرع",
+                    await _notificationService.QueueUsersAsync(
+                        new[] { product.DonorId },
+                        "تحديث حالة التبرع",
                         $"تمت المراجعة الإدارية لتبرعك '{product.ProductName}' وهو الآن بانتظار فحص الصيدلية.",
-                        "/Donation");
+                        $"/Donation/Details/{product.ProductId}");
 
                     TempData["Success"] = "تمت المراجعة الإدارية وإرسال التبرع للصيدلية لفحصه.";
                 }
@@ -358,15 +382,18 @@ namespace Dawi.Controllers
                 product.RejectionReason = cleanReason;
 
                 await WriteAuditAsync("AdminDonationRejected", nameof(Product), id, cleanReason ?? "Rejected by admin");
-                await NotifyAsync(product.DonorId, "تم رفض تبرعك",
+                await _notificationService.QueueUsersAsync(
+                    new[] { product.DonorId },
+                    "تم رفض تبرعك",
                     $"نعتذر، لم يتم قبول تبرعك '{product.ProductName}' بعد المراجعة الإدارية." +
                     (cleanReason != null ? $" السبب: {cleanReason}" : string.Empty),
-                    "/Donation");
+                    $"/Donation/Details/{product.ProductId}");
 
                 TempData["Success"] = "تم رفض التبرع وإبلاغ المتبرع.";
             }
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
             return RedirectToAction(nameof(Products));
         }
 
@@ -463,10 +490,15 @@ namespace Dawi.Controllers
                 if (cleanReply != null)
                     message += $" رد الإدارة: {cleanReply}";
 
-                await NotifyAsync(complainant.UserId, "تحديث حالة الشكوى", message, "/Support/TrackComplaint");
+                await _notificationService.QueueUsersAsync(
+                    new[] { complainant.UserId },
+                    "تحديث حالة الشكوى",
+                    message,
+                    "/Support/TrackComplaint");
             }
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
 
             TempData["Success"] = cleanReply != null
                 ? "تم تحديث حالة الشكوى وحفظ الرد."
@@ -569,13 +601,6 @@ namespace Dawi.Controllers
         }
 
         private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-
-        private Task NotifyAsync(int userId, string title, string message, string? link) =>
-            _context.Notifications.AddAsync(new Notification
-            {
-                UserId = userId, Title = title, Message = message, Link = link,
-                CreatedAt = DateTime.UtcNow
-            }).AsTask();
 
         private Task WriteAuditAsync(string action, string entityName, int entityId, string? details) =>
             _context.AuditLogs.AddAsync(new AuditLog

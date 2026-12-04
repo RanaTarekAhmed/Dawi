@@ -1,18 +1,36 @@
+using System.Diagnostics;
+using Dawi.Data;
 using Dawi.Models;
 using Microsoft.AspNetCore.Mvc;
-using System.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 
 namespace Dawi.Controllers
 {
     public class HomeController : Controller
     {
-        public IActionResult Index()
+        private readonly DawiContext _context;
+
+        public HomeController(DawiContext context)
         {
-            return View();
+            _context = context;
         }
 
-        public IActionResult Privacy()
+        public async Task<IActionResult> Index()
         {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+
+            ViewBag.VerifiedPharmaciesCount = await _context.Pharmacies
+                .CountAsync(p => p.IsVerified);
+
+            ViewBag.AvailableProductsCount = await _context.Products
+                .CountAsync(p => p.Status == ProductStatus.Approved && p.Quantity > 0 && p.ExpiryDate >= today);
+
+            ViewBag.CompletedDeliveriesCount = await _context.Requests
+                .CountAsync(r => r.CollectedAt != null);
+
+            ViewBag.ActiveUsersCount = await _context.Users
+                .CountAsync(u => u.IsActive);
+
             return View();
         }
 
@@ -23,5 +41,3 @@ namespace Dawi.Controllers
         }
     }
 }
-
-

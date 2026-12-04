@@ -15,7 +15,7 @@
     <tr>
         <td><strong>@p.PharmacyName</strong><small class="d-block text-muted">@p.Address</small><small class="d-block text-muted" dir="ltr">@p.PhoneNumber</small></td>
         <td>@(p.Pharmacist?.FullName ?? "—")</td>
-        <td>@p.City</td>
+        <td>@(!string.IsNullOrWhiteSpace(p.Governorate) ? $"{p.Governorate} ({p.City})" : p.City)</td>
         <td>
             @if(!string.IsNullOrEmpty(p.LicenseDocumentUrl)){<a href="@p.LicenseDocumentUrl" target="_blank" rel="noopener" class="btn btn-sm btn-outline-info mb-1">رخصة المهنة</a>}else{<small class="d-block text-muted">الرخصة غير مرفقة</small>}
             @if(!string.IsNullOrEmpty(p.IdentityDocumentUrl)){<a href="@p.IdentityDocumentUrl" target="_blank" rel="noopener" class="btn btn-sm btn-outline-info mb-1">البطاقة/السجل</a>}else{<small class="d-block text-muted">البطاقة غير مرفقة</small>}

@@ -15,11 +15,16 @@ namespace Dawi.Controllers
     {
         private readonly DawiContext _context;
         private readonly IWebHostEnvironment _webHostEnvironment;
+        private readonly INotificationService _notificationService;
 
-        public PharmacyController(DawiContext context, IWebHostEnvironment webHostEnvironment)
+        public PharmacyController(
+            DawiContext context,
+            IWebHostEnvironment webHostEnvironment,
+            INotificationService notificationService)
         {
             _context = context;
             _webHostEnvironment = webHostEnvironment;
+            _notificationService = notificationService;
         }
 
         private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -223,6 +228,9 @@ namespace Dawi.Controllers
             if (string.IsNullOrWhiteSpace(model.Address))
                 ModelState.AddModelError(nameof(model.Address), "عنوان الصيدلية مطلوب.");
 
+            if (!EgyptianGovernorates.IsValid(model.Governorate))
+                ModelState.AddModelError(nameof(model.Governorate), "يرجى اختيار المحافظة.");
+
             if (string.IsNullOrWhiteSpace(model.City))
                 ModelState.AddModelError(nameof(model.City), "المدينة مطلوبة.");
 
@@ -258,6 +266,7 @@ namespace Dawi.Controllers
             {
                 PharmacyName = model.PharmacyName.Trim(),
                 Address = model.Address.Trim(),
+                Governorate = model.Governorate.Trim(),
                 City = model.City.Trim(),
                 PhoneNumber = model.PhoneNumber.Trim(),
                 Latitude = model.Latitude,
@@ -283,11 +292,11 @@ namespace Dawi.Controllers
             });
             await _context.SaveChangesAsync();
 
-            await NotifyAdminsAsync(
+            await _notificationService.NotifyRoleAsync(
+                Roles.Admin,
                 "صيدلية جديدة بانتظار المراجعة",
                 $"تم تسجيل الصيدلية '{pharmacy.PharmacyName}' ورفع أوراقها. يرجى المراجعة قبل الاعتماد.",
                 "/Admin/Pharmacies");
-            await _context.SaveChangesAsync();
 
             TempData["SuccessMessage"] = "تم إرسال بيانات الصيدلية وأوراقها بنجاح وهي الآن قيد مراجعة الإدارة.";
             return RedirectToAction(nameof(MyPharmacies));
@@ -326,15 +335,17 @@ namespace Dawi.Controllers
 
             if (string.IsNullOrWhiteSpace(model.PharmacyName) ||
                 string.IsNullOrWhiteSpace(model.Address) ||
+                !EgyptianGovernorates.IsValid(model.Governorate) ||
                 string.IsNullOrWhiteSpace(model.City) ||
                 string.IsNullOrWhiteSpace(model.PhoneNumber))
             {
-                ModelState.AddModelError(string.Empty, "جميع حقول الصيدلية الأساسية مطلوبة.");
+                ModelState.AddModelError(string.Empty, "جميع حقول الصيدلية الأساسية والمحافظة مطلوبة.");
                 return View(model);
             }
 
             pharmacy.PharmacyName = model.PharmacyName.Trim();
             pharmacy.Address = model.Address.Trim();
+            pharmacy.Governorate = model.Governorate.Trim();
             pharmacy.City = model.City.Trim();
             pharmacy.PhoneNumber = model.PhoneNumber.Trim();
             pharmacy.Latitude = model.Latitude;
@@ -370,7 +381,8 @@ namespace Dawi.Controllers
                 {
                     pharmacy.RegistrationStatus = PharmacyRegistrationStatus.Pending;
                     pharmacy.RegistrationRejectionReason = null;
-                    await NotifyAdminsAsync(
+                    await _notificationService.QueueRoleAsync(
+                        Roles.Admin,
                         "تحديث أوراق صيدلية",
                         $"تم تحديث أوراق الصيدلية '{pharmacy.PharmacyName}' وهي بانتظار المراجعة.",
                         "/Admin/Pharmacies");
@@ -388,6 +400,7 @@ namespace Dawi.Controllers
             });
 
             await _context.SaveChangesAsync();
+            await _notificationService.DispatchQueuedAsync();
 
             TempData["SuccessMessage"] = "تم تحديث بيانات الصيدلية بنجاح.";
             return User.IsInRole(Roles.Admin)
@@ -395,27 +408,6 @@ namespace Dawi.Controllers
                 : RedirectToAction(nameof(MyPharmacies));
         }
 
-        private async Task NotifyAdminsAsync(string title, string message, string? link)
-        {
-            var adminIds = await _context.Users
-                .AsNoTracking()
-                .Where(u => u.Role == Roles.Admin && u.IsActive)
-                .Select(u => u.UserId)
-                .ToListAsync();
-
-            foreach (var adminId in adminIds)
-                await NotifyAsync(adminId, title, message, link);
-        }
-
-        private Task NotifyAsync(int userId, string title, string message, string? link) =>
-            _context.Notifications.AddAsync(new Notification
-            {
-                UserId = userId,
-                Title = title,
-                Message = message,
-                Link = link,
-                CreatedAt = DateTime.UtcNow
-            }).AsTask();
     }
 }
 

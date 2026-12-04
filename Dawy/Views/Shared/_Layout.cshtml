@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="~/css/dawy-motion.css" asp-append-version="true" />
     <style>
             :root {
                 --dawy-teal: #0f766e;
@@ -587,8 +588,16 @@
         </div>
     </footer>
 
+    <div id="dawyToastContainer" class="toast-container position-fixed bottom-0 start-0 p-3 dawy-toast-container" dir="rtl" aria-live="polite" aria-atomic="true"></div>
+
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/dawy-motion.js" asp-append-version="true"></script>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
+        <script src="~/js/dawy-notifications.js" asp-append-version="true"></script>
+    }
     <script src="~/js/dawy-emailjs.js" asp-append-version="true"></script>
     <script>
         (function () {

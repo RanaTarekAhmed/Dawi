@@ -174,8 +174,19 @@
                             <span asp-validation-for="PharmacyName" class="text-danger small mt-1 d-block"></span>
                         </div>
                         <div class="col-12 col-md-6">
-                            <label asp-for="PharmacyCity" class="form-label small fw-semibold text-secondary">المدينة</label>
-                            <input asp-for="PharmacyCity" class="form-control" placeholder="مثال: القاهرة" />
+                            <label asp-for="PharmacyGovernorate" class="form-label small fw-semibold text-secondary">المحافظة</label>
+                            <select asp-for="PharmacyGovernorate" class="form-select">
+                                <option value="">-- اختر المحافظة --</option>
+                                @foreach (var gov in EgyptianGovernorates.All)
+                                {
+                                    <option value="@gov">@gov</option>
+                                }
+                            </select>
+                            <span asp-validation-for="PharmacyGovernorate" class="text-danger small mt-1 d-block"></span>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label asp-for="PharmacyCity" class="form-label small fw-semibold text-secondary">المدينة / المنطقة</label>
+                            <input asp-for="PharmacyCity" class="form-control" placeholder="مثال: مدينة نصر" />
                             <span asp-validation-for="PharmacyCity" class="text-danger small mt-1 d-block"></span>
                         </div>
                         <div class="col-12 col-md-6">

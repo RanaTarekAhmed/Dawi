@@ -52,6 +52,10 @@
                             <th class="bg-light">طريقة التوصيل</th>
                             <td>
                                 @Dawi.Models.DeliveryMethods.GetLabel(Model.DeliveryMethod)
+                                @if (!string.IsNullOrWhiteSpace(Model.Governorate))
+                                {
+                                    <div class="small text-muted mt-1">المحافظة: @Model.Governorate (الشحن: @Model.ShippingFee.ToString("0.00") ج.م)</div>
+                                }
                                 @if (!string.IsNullOrWhiteSpace(Model.DeliveryAddress))
                                 {
                                     <div class="small text-muted mt-1">@Model.DeliveryAddress</div>

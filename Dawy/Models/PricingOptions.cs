@@ -17,8 +17,11 @@ namespace Dawi.Models
         // Flow B: Medical Devices & Supplies (Direct C2C allowed)
         public decimal MaxDeviceSellerPercent { get; set; } = 50m;
         public decimal DefaultDeviceSellerPercent { get; set; } = 50m;
-        public decimal DeviceShippingPercent { get; set; } = 20m;
-        public decimal DevicePlatformPercent { get; set; } = 10m;
-        public decimal MaxDeviceCombinedFeePercent { get; set; } = 30m;
+        public decimal DevicePlatformPercent { get; set; } = 5m;
+
+        // Flat Shipping Rates by Delivery Choice & Governorate (EGP)
+        public decimal SelfPickupShippingFee { get; set; } = 0m;
+        public decimal SameGovernorateShippingFee { get; set; } = 40m;
+        public decimal DifferentGovernorateShippingFee { get; set; } = 80m;
     }
 }

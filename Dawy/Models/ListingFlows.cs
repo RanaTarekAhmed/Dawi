@@ -24,15 +24,20 @@ namespace Dawi.Models
     public static class DeliveryMethods
     {
         public const string PharmacyPickup = "PharmacyPickup";
+        public const string SelfPickup = "SelfPickup";
         public const string HomeDelivery = "HomeDelivery";
 
         public static bool IsValid(string? method) =>
-            method == PharmacyPickup || method == HomeDelivery;
+            method == PharmacyPickup || method == SelfPickup || method == HomeDelivery;
+
+        public static bool IsPickup(string? method) =>
+            method == PharmacyPickup || method == SelfPickup;
 
         public static string GetLabel(string? method) => method switch
         {
             HomeDelivery => "توصيل للمنزل",
-            _ => "استلام من الصيدلية"
+            SelfPickup => "استلام شخصي (0 ج.م شحن)",
+            _ => "استلام من الصيدلية (0 ج.م شحن)"
         };
     }
 }

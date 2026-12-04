@@ -1,16 +1,26 @@
 @model Dawi.Models.Product
+@using System.Globalization
 @using Dawi.Models
 @{
     ViewData["Title"] = "تفاصيل المنتج - " + Model.ProductName;
+    var inv = CultureInfo.InvariantCulture;
+    var pricing = ViewBag.PricingOptions as PricingOptions ?? new PricingOptions();
     var isDirect = Model.ListingFlow == ListingFlows.DirectC2C;
     var showSavings = isDirect && Model.OriginalPharmacyPrice > 0 && Model.FinalBeneficiaryPrice > 0 && Model.FinalBeneficiaryPrice < Model.OriginalPharmacyPrice;
     var savingsPercent = showSavings
         ? (int)Math.Round((Model.OriginalPharmacyPrice - Model.FinalBeneficiaryPrice) / Model.OriginalPharmacyPrice * 100m, 0, MidpointRounding.AwayFromZero)
         : 0;
     var requiresRx = MedicalCategories.RequiresPrescription(Model.Category);
+    var originGov = !string.IsNullOrWhiteSpace(Model.Pharmacy?.Governorate)
+        ? Model.Pharmacy!.Governorate
+        : (!string.IsNullOrWhiteSpace(Model.Governorate) ? Model.Governorate : "القاهرة");
 }
 
 <div class="container py-4" dir="rtl">
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-warning rounded-3 mb-3">@TempData["Error"]</div>
+    }
     <nav aria-label="breadcrumb" class="mb-4">
         <ol class="breadcrumb">
             <li class="breadcrumb-item"><a asp-action="Index" asp-route-audience="@Model.TargetAudience">الكتالوج</a></li>
@@ -43,6 +53,7 @@
                             <span class="badge bg-info text-dark">@Model.SubCategory</span>
                         }
                         <span class="badge @(isDirect ? "bg-success" : "bg-primary")">@ListingFlows.GetLabel(Model.ListingFlow)</span>
+                        <span class="badge bg-light text-dark border"><i class="bi bi-geo-alt me-1"></i>@originGov</span>
                         @if (showSavings && savingsPercent > 0)
                         {
                             <span class="badge bg-success">وفر @savingsPercent% عن السوق</span>
@@ -53,7 +64,7 @@
 
                     <ul class="list-group list-group-flush mb-4">
                         <li class="list-group-item px-0 d-flex justify-content-between bg-transparent">
-                            <span class="text-muted">السعر النهائي للمستفيد:</span>
+                            <span class="text-muted">السعر الأساسي للمنتج (قبل الشحن):</span>
                             @if (Model.FinalBeneficiaryPrice <= 0)
                             {
                                 <strong class="text-success fs-5">مجاني (0.00 ج.م)</strong>
@@ -69,6 +80,13 @@
                                 </span>
                             }
                         </li>
+                        @if (isDirect && Model.FinalBeneficiaryPrice > 0)
+                        {
+                            <li class="list-group-item px-0 d-flex justify-content-between bg-transparent small">
+                                <span class="text-muted">تفصيل السعر (سعر البائع + عمولة المنصة @pricing.DevicePlatformPercent.ToString("0")%):</span>
+                                <span>@Model.SellerPrice.ToString("0.00") + @Model.PlatformFee.ToString("0.00") ج.م</span>
+                            </li>
+                        }
                         <li class="list-group-item px-0 d-flex justify-content-between bg-transparent">
                             <span class="text-muted">الكمية المتوفرة حالياً:</span>
                             <strong class="text-success fs-5">@Model.Quantity عبوة</strong>
@@ -86,23 +104,52 @@
                             <li class="list-group-item px-0 bg-transparent">
                                 <div class="text-muted mb-1">صيدلية الاستلام المعتمدة:</div>
                                 <div class="fw-bold">@Model.Pharmacy.PharmacyName</div>
-                                <div class="small text-muted">@Model.Pharmacy.City - @Model.Pharmacy.Address</div>
+                                <div class="small text-muted">@originGov — @Model.Pharmacy.City — @Model.Pharmacy.Address</div>
                                 <div class="small text-muted" dir="ltr" style="text-align: right;">هاتف: @Model.Pharmacy.PhoneNumber</div>
                             </li>
                         }
                         else
                         {
                             <li class="list-group-item px-0 bg-transparent">
-                                <div class="text-muted mb-1">طريقة التسليم:</div>
-                                <div class="fw-bold text-success">تبادل مباشر من البائع للمستفيد (C2C) مع توصيل للمنزل</div>
+                                <div class="text-muted mb-1">طريقة التسليم المتاحة:</div>
+                                <div class="fw-bold text-success">تبادل مباشر من البائع (@originGov) — استلام شخصي مجاني أو توصيل للمنزل</div>
+                                @if (!string.IsNullOrWhiteSpace(Model.SellerPickupAddress))
+                                {
+                                    <div class="small text-muted mt-1">موقع الاستلام: @originGov — @Model.SellerPickupAddress</div>
+                                }
                             </li>
                         }
                     </ul>
 
+                    <!-- حاسبة الشحن والتسعير الحية -->
+                    <div class="p-3 rounded-3 border mb-4" style="background: var(--dawy-surface-alt); border-color: var(--dawy-border) !important;">
+                        <div class="small fw-bold text-teal mb-2">
+                            <i class="bi bi-calculator me-1"></i> احسب إجمالي الطلب حسب الاستلام أو المحافظة:
+                        </div>
+                        <div class="btn-group btn-group-sm flex-wrap w-100 mb-3" role="group" aria-label="اختر طريقة التوصيل">
+                            <input type="radio" class="btn-check" name="detailsDeliveryMode" id="detSelfPickup" value="self" data-shipping="@pricing.SelfPickupShippingFee.ToString(inv)" checked />
+                            <label class="btn btn-outline-teal" for="detSelfPickup">استلام شخصي (@pricing.SelfPickupShippingFee.ToString("0") ج.م شحن)</label>
+
+                            <input type="radio" class="btn-check" name="detailsDeliveryMode" id="detSameGov" value="same" data-shipping="@pricing.SameGovernorateShippingFee.ToString(inv)" />
+                            <label class="btn btn-outline-teal" for="detSameGov">توصيل نفس المحافظة (@pricing.SameGovernorateShippingFee.ToString("0") ج.م)</label>
+
+                            <input type="radio" class="btn-check" name="detailsDeliveryMode" id="detDiffGov" value="diff" data-shipping="@pricing.DifferentGovernorateShippingFee.ToString(inv)" />
+                            <label class="btn btn-outline-teal" for="detDiffGov">توصيل محافظة أخرى (@pricing.DifferentGovernorateShippingFee.ToString("0") ج.م)</label>
+                        </div>
+                        <div class="d-flex justify-content-between small text-muted mb-1">
+                            <span>الشحن المختار:</span>
+                            <span id="detailsShippingDisplay">@pricing.SelfPickupShippingFee.ToString("0.00") ج.م</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center fw-bold text-teal">
+                            <span>الإجمالي التقديري:</span>
+                            <span id="detailsTotalDisplay" class="fs-5">@Model.FinalBeneficiaryPrice.ToString("0.00") ج.م</span>
+                        </div>
+                    </div>
+
                     <div class="d-flex flex-wrap gap-3">
                         @if (User.IsInRole(Roles.Beneficiary) && Model.Quantity > 0)
                         {
-                            <a asp-controller="Request" asp-action="Create" asp-route-productId="@Model.ProductId" class="btn btn-teal btn-lg px-4">
+                            <a id="detailsOrderBtn" asp-controller="Request" asp-action="Create" asp-route-productId="@Model.ProductId" class="btn btn-teal btn-lg px-4">
                                 طلب الآن
                             </a>
                         }
@@ -119,3 +166,34 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var basePrice = @Model.FinalBeneficiaryPrice.ToString(inv);
+            var radios = document.querySelectorAll('input[name="detailsDeliveryMode"]');
+            var shipEl = document.getElementById('detailsShippingDisplay');
+            var totalEl = document.getElementById('detailsTotalDisplay');
+
+            function round2(v) {
+                return Math.round((v + Number.EPSILON) * 100) / 100;
+            }
+
+            function refresh() {
+                var selected = document.querySelector('input[name="detailsDeliveryMode"]:checked');
+                var shipping = selected ? (parseFloat(selected.getAttribute('data-shipping')) || 0) : 0;
+                var total = round2(basePrice + shipping);
+
+                if (shipEl) shipEl.textContent = shipping.toFixed(2) + ' ج.م';
+                if (totalEl) {
+                    totalEl.textContent = (basePrice <= 0 && shipping <= 0)
+                        ? 'مجاني (0.00 ج.م)'
+                        : total.toFixed(2) + ' ج.م';
+                }
+            }
+
+            radios.forEach(function (r) { r.addEventListener('change', refresh); });
+            refresh();
+        })();
+    </script>
+}

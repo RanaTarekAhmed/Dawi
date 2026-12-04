@@ -1,19 +1,27 @@
 @model Dawi.Models.ErrorViewModel
 
 @{
-    ViewData["Title"] = "خطأ";
+    ViewData["Title"] = "حدث خطأ";
 }
 
-<h1 class="text-danger">حدث خطأ</h1>
-<h2 class="text-danger">حدث خطأ أثناء معالجة طلبك.</h2>
+<div class="row justify-content-center py-5" dir="rtl">
+    <div class="col-12 col-md-8 col-lg-6">
+        <div class="dawy-card p-5 text-center">
+            <div class="mb-3 text-danger">
+                <i class="bi bi-exclamation-triangle-fill fs-1"></i>
+            </div>
+            <h2 class="fw-bold text-danger mb-2">حدث خطأ غير متوقع</h2>
+            <p class="text-muted mb-4">نعتذر عن هذا الخطأ أثناء معالجة طلبك. يرجى المحاولة مرة أخرى.</p>
 
-@if (Model.ShowRequestId)
-{
-    <p>
-        <strong>رقم الطلب:</strong> <code>@Model.RequestId</code>
-    </p>
-}
+            @if (Model.ShowRequestId)
+            {
+                <p class="small text-muted mb-4">
+                    <strong>رقم مرجع الطلب:</strong> <code dir="ltr">@Model.RequestId</code>
+                </p>
+            }
 
-<h3>وضع التطوير</h3>
-<p>في بيئة التطوير يمكن عرض تفاصيل أكثر عن الخطأ. لا يُنصح بتفعيل هذه البيئة عند نشر التطبيق لأنها قد تعرض معلومات حساسة للمستخدمين.</p>
+            <a asp-controller="Home" asp-action="Index" class="btn btn-teal px-4">العودة للصفحة الرئيسية</a>
+        </div>
+    </div>
+</div>
 

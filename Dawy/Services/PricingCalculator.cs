@@ -17,16 +17,29 @@ namespace Dawi.Services
         int SavingsPercent,
         bool HasMarketDiscount);
 
+    public sealed record DeliveryPricingResult(
+        string DeliveryMethod,
+        string? OriginGovernorate,
+        string? DestinationGovernorate,
+        bool IsSameGovernorate,
+        decimal UnitPrice,
+        int Quantity,
+        decimal ItemsSubtotal,
+        decimal ShippingFee,
+        decimal TotalFee);
+
     public interface IPricingCalculator
     {
         PricingOptions Options { get; }
         PricingBreakdown Calculate(string listingFlow, decimal originalPrice, decimal sellerPrice);
+        decimal CalculateShippingFee(string? deliveryMethod, string? originGovernorate, string? destinationGovernorate);
+        DeliveryPricingResult CalculateOrderTotal(Product product, int quantity, string? deliveryMethod, string? destinationGovernorate);
     }
 
     /// <summary>
-    /// Enforces Dual-Flow pricing rules:
+    /// Enforces Dual-Flow pricing rules and flat governorate shipping:
     /// Flow A (PharmacyMediated): PharmacyPurchaseCost &lt;= 50% of OriginalPrice; paid resale = 100% OriginalPrice.
-    /// Flow B (DirectC2C): SellerPrice &lt;= 50% of OriginalPrice; FinalBeneficiaryPrice &lt; OriginalPrice.
+    /// Flow B (DirectC2C): SellerPrice &lt;= 50% of OriginalPrice + 5% PlatformFee; flat shipping added per delivery choice.
     /// </summary>
     public sealed class PricingCalculator : IPricingCalculator
     {
@@ -96,7 +109,7 @@ namespace Dawi.Services
                         $"تكلفة شراء الصيدلية ({pharmacyCost:0.00} ج.م) تتجاوز الحد الأقصى المسموح به ({Options.MaxMedicinePharmacyCapPercent:0.#}% = {maxPharmacyCap:0.00} ج.م).");
                 }
 
-                // Pharmacies dispense paid medicines at 100% official retail price (no C2C discount badge).
+                // Pharmacies dispense paid medicines at 100% official retail price (flat shipping added on home delivery).
                 return new PricingBreakdown(
                     IsValid: true,
                     ErrorMessage: null,
@@ -120,21 +133,14 @@ namespace Dawi.Services
                         $"في مسار الأجهزة والمستلزمات المباشر (C2C)، الحد الأقصى لسعر البائع هو {Options.MaxDeviceSellerPercent:0.#}% ({maxDeviceSeller:0.00} ج.م).");
                 }
 
-                var shippingFee = Round2(originalPrice * (Options.DeviceShippingPercent / 100m));
                 var platformFee = Round2(originalPrice * (Options.DevicePlatformPercent / 100m));
-                var maxCombinedFees = Round2(originalPrice * (Options.MaxDeviceCombinedFeePercent / 100m));
+                var shippingFee = Round2(Options.SelfPickupShippingFee);
+                var finalBeneficiaryPrice = Round2(sellerPrice + platformFee + shippingFee);
 
-                if (shippingFee + platformFee > maxCombinedFees)
-                {
-                    return Fail(normalizedFlow, originalPrice, sellerPrice,
-                        $"إجمالي رسوم الشحن والمنصة يتجاوز الحد الأقصى المسموح ({Options.MaxDeviceCombinedFeePercent:0.#}%).");
-                }
-
-                var finalBeneficiaryPrice = Round2(sellerPrice + shippingFee + platformFee);
                 if (finalBeneficiaryPrice >= originalPrice)
                 {
                     return Fail(normalizedFlow, originalPrice, sellerPrice,
-                        "السعر النهائي للمستفيد في المسار المباشر يجب أن يكون أقل من السعر الأصلي بالسوق.");
+                        "السعر الأساسي للمستفيد في المسار المباشر يجب أن يكون أقل من السعر الأصلي بالسوق.");
                 }
 
                 var savingsAmount = Round2(originalPrice - finalBeneficiaryPrice);
@@ -154,6 +160,52 @@ namespace Dawi.Services
                     SavingsPercent: savingsPercent,
                     HasMarketDiscount: savingsAmount > 0m);
             }
+        }
+
+        public decimal CalculateShippingFee(string? deliveryMethod, string? originGovernorate, string? destinationGovernorate)
+        {
+            if (DeliveryMethods.IsPickup(deliveryMethod))
+                return Round2(Options.SelfPickupShippingFee);
+
+            return EgyptianGovernorates.IsSameGovernorate(originGovernorate, destinationGovernorate)
+                ? Round2(Options.SameGovernorateShippingFee)
+                : Round2(Options.DifferentGovernorateShippingFee);
+        }
+
+        public DeliveryPricingResult CalculateOrderTotal(
+            Product product,
+            int quantity,
+            string? deliveryMethod,
+            string? destinationGovernorate)
+        {
+            var normalizedQty = Math.Max(1, quantity);
+            var normalizedMethod = DeliveryMethods.IsValid(deliveryMethod)
+                ? deliveryMethod!
+                : DeliveryMethods.HomeDelivery;
+
+            var originGov = !string.IsNullOrWhiteSpace(product.Pharmacy?.Governorate)
+                ? product.Pharmacy!.Governorate
+                : product.Governorate;
+
+            var isPickup = DeliveryMethods.IsPickup(normalizedMethod);
+            var sameGov = !isPickup && EgyptianGovernorates.IsSameGovernorate(originGov, destinationGovernorate);
+            var shippingFee = CalculateShippingFee(normalizedMethod, originGov, destinationGovernorate);
+            var unitPrice = Round2(product.FinalBeneficiaryPrice);
+            var itemsSubtotal = Round2(unitPrice * normalizedQty);
+            var totalFee = Round2(itemsSubtotal + shippingFee);
+
+            return new DeliveryPricingResult(
+                DeliveryMethod: normalizedMethod,
+                OriginGovernorate: string.IsNullOrWhiteSpace(originGov) ? null : originGov.Trim(),
+                DestinationGovernorate: isPickup || string.IsNullOrWhiteSpace(destinationGovernorate)
+                    ? null
+                    : destinationGovernorate.Trim(),
+                IsSameGovernorate: sameGov,
+                UnitPrice: unitPrice,
+                Quantity: normalizedQty,
+                ItemsSubtotal: itemsSubtotal,
+                ShippingFee: shippingFee,
+                TotalFee: totalFee);
         }
 
         private static decimal Round2(decimal value) =>

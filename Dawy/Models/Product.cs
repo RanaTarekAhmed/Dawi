@@ -21,6 +21,7 @@ namespace Dawi.Models
         public decimal PlatformFee { get; set; }
         public decimal PharmacyPurchaseCost { get; set; }
         public decimal FinalBeneficiaryPrice { get; set; }
+        public string Governorate { get; set; } = string.Empty;
         public string? SellerPickupAddress { get; set; }
 
         public int Quantity { get; set; }

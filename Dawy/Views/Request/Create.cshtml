@@ -1,14 +1,22 @@
 @model Dawi.ViewModels.RequestViewModel
+@using System.Globalization
 @using Dawi.Models
 @{
     ViewData["Title"] = "إرسال طلب منتج";
-    var product = ViewBag.Product as Product;
-    var isDirectNoPharmacy = Model.ListingFlow == ListingFlows.DirectC2C && !Model.HasPharmacy;
+    var inv = CultureInfo.InvariantCulture;
+    var pricing = ViewBag.PricingOptions as PricingOptions ?? new PricingOptions();
+    var governorates = ViewBag.Governorates as IReadOnlyList<string> ?? EgyptianGovernorates.All;
+    var isDirect = Model.ListingFlow == ListingFlows.DirectC2C;
+    var pickupMethodValue = Model.HasPharmacy ? DeliveryMethods.PharmacyPickup : DeliveryMethods.SelfPickup;
+
+    var initialMode = Model.DeliveryMethod == DeliveryMethods.HomeDelivery
+        ? (EgyptianGovernorates.IsSameGovernorate(Model.OriginGovernorate, Model.Governorate) ? "same" : "diff")
+        : "pickup";
 }
 
 <div class="container mt-4" dir="rtl">
     <div class="row justify-content-center">
-        <div class="col-12 col-lg-7">
+        <div class="col-12 col-lg-8">
             <h2 class="mb-4 text-teal fw-bold">إرسال طلب: @Model.ProductName</h2>
 
             <div class="dawy-card p-4 p-md-5">
@@ -23,17 +31,27 @@
                     }
 
                     <input type="hidden" asp-for="ProductId" />
+                    <input type="hidden" asp-for="DeliveryMethod" id="deliveryMethodInput" value="@(initialMode == "pickup" ? pickupMethodValue : DeliveryMethods.HomeDelivery)" />
 
                     <div class="p-3 rounded-3 bg-teal-light mb-4">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                             <span class="fw-bold text-teal">@Model.ProductName</span>
-                            <span class="badge bg-secondary">@Model.Category</span>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <span class="badge bg-secondary">@Model.Category</span>
+                                <span class="badge bg-light text-dark border"><i class="bi bi-geo-alt me-1"></i>@Model.OriginGovernorate</span>
+                            </div>
                         </div>
                         <div class="small text-muted">
                             @(Model.HasPharmacy ? $"الصيدلية: {Model.PharmacyName}" : "تبادل مباشر من البائع (C2C)")
                         </div>
                         <div class="mt-2 fw-bold text-teal">
-                            سعر الوحدة: @(Model.FinalBeneficiaryPrice <= 0 ? "مجاني (0.00 ج.م)" : $"{Model.FinalBeneficiaryPrice:0.00} ج.م")
+                            سعر الوحدة الأساسي: @(Model.FinalBeneficiaryPrice <= 0 ? "مجاني (0.00 ج.م)" : $"{Model.FinalBeneficiaryPrice:0.00} ج.م")
+                            @if (isDirect && Model.FinalBeneficiaryPrice > 0)
+                            {
+                                <span class="small fw-normal text-muted ms-1">
+                                    (البائع @Model.SellerPrice.ToString("0.00") + عمولة @pricing.DevicePlatformPercent.ToString("0")%: @Model.PlatformFee.ToString("0.00") ج.م)
+                                </span>
+                            }
                         </div>
                     </div>
 
@@ -44,23 +62,59 @@
                         <span asp-validation-for="Quantity" class="text-danger d-block small"></span>
                     </div>
 
-                    <!-- طريقة الاستلام / التوصيل -->
+                    <!-- طريقة الاستلام / التوصيل بالمحافظة -->
                     <div class="mb-3">
-                        <label asp-for="DeliveryMethod" class="form-label fw-bold">طريقة الاستلام</label>
-                        <select asp-for="DeliveryMethod" id="deliveryMethodSelect" class="form-select">
-                            @if (!isDirectNoPharmacy)
-                            {
-                                <option value="@DeliveryMethods.PharmacyPickup">استلام من الصيدلية (@Model.PharmacyName)</option>
-                            }
-                            <option value="@DeliveryMethods.HomeDelivery">توصيل للمنزل</option>
-                        </select>
-                        <span asp-validation-for="DeliveryMethod" class="text-danger d-block small"></span>
+                        <label class="form-label fw-bold">طريقة الاستلام والشحن</label>
+                        <div class="row g-2" id="deliveryModeGroup">
+                            <div class="col-12 col-md-4">
+                                <input type="radio" class="btn-check" name="deliveryModeRadio" id="modePickup" value="pickup" @(initialMode == "pickup" ? "checked" : "") />
+                                <label class="btn btn-outline-teal w-100 py-2 text-start" for="modePickup">
+                                    <div class="fw-bold small">استلام شخصي</div>
+                                    <div style="font-size: 0.78rem;">@pricing.SelfPickupShippingFee.ToString("0") ج.م شحن</div>
+                                </label>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <input type="radio" class="btn-check" name="deliveryModeRadio" id="modeSameGov" value="same" @(initialMode == "same" ? "checked" : "") />
+                                <label class="btn btn-outline-teal w-100 py-2 text-start" for="modeSameGov">
+                                    <div class="fw-bold small">توصيل نفس المحافظة</div>
+                                    <div style="font-size: 0.78rem;">@pricing.SameGovernorateShippingFee.ToString("0") ج.م (@Model.OriginGovernorate)</div>
+                                </label>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <input type="radio" class="btn-check" name="deliveryModeRadio" id="modeDiffGov" value="diff" @(initialMode == "diff" ? "checked" : "") />
+                                <label class="btn btn-outline-teal w-100 py-2 text-start" for="modeDiffGov">
+                                    <div class="fw-bold small">توصيل محافظة أخرى</div>
+                                    <div style="font-size: 0.78rem;">@pricing.DifferentGovernorateShippingFee.ToString("0") ج.م</div>
+                                </label>
+                            </div>
+                        </div>
+                        <span asp-validation-for="DeliveryMethod" class="text-danger d-block small mt-1"></span>
                     </div>
 
-                    <div class="mb-3 @(Model.DeliveryMethod == DeliveryMethods.HomeDelivery || isDirectNoPharmacy ? "" : "d-none")" id="deliveryAddressGroup">
-                        <label asp-for="DeliveryAddress" class="form-label fw-bold">عنوان التوصيل بالتفصيل *</label>
-                        <textarea asp-for="DeliveryAddress" id="deliveryAddressInput" class="form-control" rows="2" placeholder="المحافظة، المدينة، الشارع، رقم العقار والدور"></textarea>
-                        <span asp-validation-for="DeliveryAddress" class="text-danger d-block small"></span>
+                    <div id="pickupInfoBanner" class="alert alert-success py-2 small mb-3 @(initialMode == "pickup" ? "" : "d-none")">
+                        <i class="bi bi-shop me-1"></i>
+                        <strong>موقع الاستلام الشخصي (0.00 ج.م شحن):</strong> @Model.PickupAddress
+                    </div>
+
+                    <div id="homeDeliveryFields" class="@(initialMode == "pickup" ? "d-none" : "")">
+                        <div class="mb-3">
+                            <label asp-for="Governorate" class="form-label fw-bold">محافظة التوصيل *</label>
+                            <select asp-for="Governorate" id="reqGovernorateSelect" class="form-select">
+                                <option value="">-- اختر المحافظة --</option>
+                                @foreach (var gov in governorates)
+                                {
+                                    <option value="@gov" selected="@(Model.Governorate == gov)">@gov</option>
+                                }
+                            </select>
+                            <small class="text-muted">محافظة المصدر: <strong>@Model.OriginGovernorate</strong> — التوصيل لنفس المحافظة @pricing.SameGovernorateShippingFee.ToString("0") ج.م، ولأي محافظة أخرى @pricing.DifferentGovernorateShippingFee.ToString("0") ج.م.</small>
+                            <span asp-validation-for="Governorate" class="text-danger d-block small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="DeliveryAddress" class="form-label fw-bold">عنوان التوصيل بالتفصيل *</label>
+                            <textarea asp-for="DeliveryAddress" id="deliveryAddressInput" class="form-control" rows="2" placeholder="المدينة، الشارع، رقم العقار والدور"></textarea>
+                            <span asp-validation-for="DeliveryAddress" class="text-danger d-block small"></span>
+                        </div>
                     </div>
 
                     <!-- الروشتة -->
@@ -84,11 +138,26 @@
                         <span asp-validation-for="PrescriptionImage" class="text-danger d-block small"></span>
                     </div>
 
-                    <div class="alert alert-info py-2 small mb-4 d-flex justify-content-between align-items-center">
-                        <span>الإجمالي المستحق للطلب:</span>
-                        <strong id="reqTotalDisplay" class="fs-6">
-                            @(Model.FinalBeneficiaryPrice <= 0 ? "مجاني (0.00 ج.م)" : $"{(Model.FinalBeneficiaryPrice * Model.Quantity):0.00} ج.م")
-                        </strong>
+                    <div class="p-3 rounded-3 border mb-4" style="background: var(--dawy-surface-alt); border-color: var(--dawy-border) !important;">
+                        <div class="d-flex justify-content-between small text-muted mb-1">
+                            <span>إجمالي المنتجات:</span>
+                            <span id="reqSubtotalDisplay">0.00 ج.م</span>
+                        </div>
+                        @if (isDirect && Model.FinalBeneficiaryPrice > 0)
+                        {
+                            <div class="d-flex justify-content-between small text-muted mb-1">
+                                <span>منها عمولة المنصة (@pricing.DevicePlatformPercent.ToString("0")%):</span>
+                                <span id="reqPlatformDisplay">@Model.PlatformFee.ToString("0.00") ج.م</span>
+                            </div>
+                        }
+                        <div class="d-flex justify-content-between small text-muted mb-2">
+                            <span>رسوم الشحن (<span id="reqShippingLabel">استلام شخصي</span>):</span>
+                            <span id="reqShippingDisplay">@pricing.SelfPickupShippingFee.ToString("0.00") ج.م</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center pt-2 border-top fw-bold text-teal">
+                            <span>الإجمالي المستحق للطلب:</span>
+                            <strong id="reqTotalDisplay" class="fs-5">0.00 ج.م</strong>
+                        </div>
                     </div>
 
                     <div class="d-grid gap-2 d-md-flex justify-content-md-end">
@@ -105,30 +174,127 @@
     <partial name="_ValidationScriptsPartial" />
     <script>
         (function () {
-            var unitPrice = @Model.FinalBeneficiaryPrice.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var unitPrice = @Model.FinalBeneficiaryPrice.ToString(inv);
+            var unitPlatform = @Model.PlatformFee.ToString(inv);
+            var originGov = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.OriginGovernorate));
+            var pickupMethod = '@pickupMethodValue';
+            var homeMethod = '@DeliveryMethods.HomeDelivery';
+            var shipSelf = @pricing.SelfPickupShippingFee.ToString(inv);
+            var shipSame = @pricing.SameGovernorateShippingFee.ToString(inv);
+            var shipDiff = @pricing.DifferentGovernorateShippingFee.ToString(inv);
+
             var qtyInput = document.getElementById('reqQuantity');
-            var totalDisplay = document.getElementById('reqTotalDisplay');
-            var methodSelect = document.getElementById('deliveryMethodSelect');
-            var addrGroup = document.getElementById('deliveryAddressGroup');
+            var methodInput = document.getElementById('deliveryMethodInput');
+            var pickupBanner = document.getElementById('pickupInfoBanner');
+            var homeFields = document.getElementById('homeDeliveryFields');
+            var govSelect = document.getElementById('reqGovernorateSelect');
             var addrInput = document.getElementById('deliveryAddressInput');
+            var subtotalEl = document.getElementById('reqSubtotalDisplay');
+            var platformEl = document.getElementById('reqPlatformDisplay');
+            var shipLabelEl = document.getElementById('reqShippingLabel');
+            var shipEl = document.getElementById('reqShippingDisplay');
+            var totalEl = document.getElementById('reqTotalDisplay');
 
-            function updateTotal() {
+            var modeRadios = document.querySelectorAll('input[name="deliveryModeRadio"]');
+            var radioSame = document.getElementById('modeSameGov');
+            var radioDiff = document.getElementById('modeDiffGov');
+
+            function round2(v) {
+                return Math.round((v + Number.EPSILON) * 100) / 100;
+            }
+
+            function getMode() {
+                var checked = document.querySelector('input[name="deliveryModeRadio"]:checked');
+                return checked ? checked.value : 'pickup';
+            }
+
+            function syncUI(fromRadioChange) {
+                var mode = getMode();
+                var isPickup = mode === 'pickup';
+
+                methodInput.value = isPickup ? pickupMethod : homeMethod;
+                pickupBanner.classList.toggle('d-none', !isPickup);
+                homeFields.classList.toggle('d-none', isPickup);
+
+                if (govSelect) govSelect.required = !isPickup;
+                if (addrInput) addrInput.required = !isPickup;
+
+                if (fromRadioChange && govSelect) {
+                    if (mode === 'same') {
+                        govSelect.value = originGov;
+                    } else if (mode === 'diff' && govSelect.value === originGov) {
+                        govSelect.value = '';
+                    }
+                }
+
+                updateTotals();
+            }
+
+            function updateTotals() {
                 var q = Math.max(1, parseInt(qtyInput.value, 10) || 1);
-                totalDisplay.textContent = unitPrice <= 0
-                    ? 'مجاني (0.00 ج.م)'
-                    : (unitPrice * q).toFixed(2) + ' ج.م';
+                var mode = getMode();
+                var shipping = shipSelf;
+                var shippingLabel = 'استلام شخصي';
+
+                if (mode === 'same') {
+                    shipping = shipSame;
+                    shippingLabel = 'توصيل نفس المحافظة';
+                } else if (mode === 'diff') {
+                    shipping = shipDiff;
+                    shippingLabel = 'توصيل محافظة أخرى';
+                }
+
+                if (mode !== 'pickup' && govSelect && govSelect.value) {
+                    if (govSelect.value === originGov) {
+                        shipping = shipSame;
+                        shippingLabel = 'توصيل نفس المحافظة';
+                        if (radioSame) radioSame.checked = true;
+                    } else {
+                        shipping = shipDiff;
+                        shippingLabel = 'توصيل محافظة أخرى';
+                        if (radioDiff) radioDiff.checked = true;
+                    }
+                }
+
+                var subtotal = round2(unitPrice * q);
+                var total = round2(subtotal + shipping);
+
+                if (subtotalEl) {
+                    subtotalEl.textContent = unitPrice <= 0 ? 'مجاني (0.00 ج.م)' : subtotal.toFixed(2) + ' ج.م';
+                }
+                if (platformEl) {
+                    platformEl.textContent = round2(unitPlatform * q).toFixed(2) + ' ج.م';
+                }
+                if (shipLabelEl) shipLabelEl.textContent = shippingLabel;
+                if (shipEl) shipEl.textContent = shipping.toFixed(2) + ' ج.م';
+                if (totalEl) {
+                    totalEl.textContent = (subtotal <= 0 && shipping <= 0)
+                        ? 'مجاني (0.00 ج.م)'
+                        : total.toFixed(2) + ' ج.م';
+                }
             }
 
-            function updateAddressVisibility() {
-                var isHome = methodSelect.value === '@DeliveryMethods.HomeDelivery';
-                addrGroup.classList.toggle('d-none', !isHome);
-                if (addrInput) addrInput.required = isHome;
+            modeRadios.forEach(function (r) {
+                r.addEventListener('change', function () { syncUI(true); });
+            });
+
+            if (govSelect) {
+                govSelect.addEventListener('change', function () {
+                    if (!govSelect.value) {
+                        updateTotals();
+                        return;
+                    }
+                    if (govSelect.value === originGov) {
+                        if (radioSame) radioSame.checked = true;
+                    } else {
+                        if (radioDiff) radioDiff.checked = true;
+                    }
+                    updateTotals();
+                });
             }
 
-            qtyInput.addEventListener('input', updateTotal);
-            methodSelect.addEventListener('change', updateAddressVisibility);
-            updateTotal();
-            updateAddressVisibility();
+            qtyInput.addEventListener('input', updateTotals);
+            syncUI(false);
         })();
     </script>
 }

@@ -1,17 +1,22 @@
 @model IEnumerable<Dawi.Models.Product>
+@using System.Globalization
 @using Dawi.Models
 @{
     ViewData["Title"] = "المنتجات الطبية";
+    var inv = CultureInfo.InvariantCulture;
+    var pricing = ViewBag.PricingOptions as PricingOptions ?? new PricingOptions();
     var categories = ViewBag.Categories as IReadOnlyList<MedicalCategories.CategoryDefinition> ?? MedicalCategories.AllDefinitions;
     var subCategories = ViewBag.SubCategories as IReadOnlyList<string> ?? Array.Empty<string>();
     var categoryCounts = ViewBag.CategoryCounts as Dictionary<string, int> ?? new Dictionary<string, int>();
     var cities = ViewBag.Cities as List<string> ?? new List<string>();
+    var governorates = ViewBag.Governorates as IReadOnlyList<string> ?? EgyptianGovernorates.All;
 
     var currentAudience = ViewBag.CurrentAudience as string;
     var currentCategory = ViewBag.CurrentCategory as string;
     var currentSubCategory = ViewBag.CurrentSubCategory as string;
     var currentFlow = ViewBag.CurrentFlow as string;
     var currentSearch = ViewBag.CurrentSearch as string;
+    var currentGovernorate = ViewBag.CurrentGovernorate as string;
     var currentCity = ViewBag.CurrentCity as string;
     var currentSort = ViewBag.CurrentSort as string;
 
@@ -173,6 +178,17 @@
                         </select>
                     </div>
 
+                    <div class="mb-4">
+                        <h6 class="fw-bold mb-2">المحافظة</h6>
+                        <select name="governorate" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="الكل">كل المحافظات</option>
+                            @foreach (var g in governorates)
+                            {
+                                <option value="@g" selected="@(currentGovernorate == g)">@g</option>
+                            }
+                        </select>
+                    </div>
+
                     @if (cities.Any())
                     {
                         <div class="mb-4">
@@ -203,11 +219,12 @@
 
         <!-- قائمة المنتجات وشريط البحث -->
         <div class="col-lg-9">
-            <form method="get" asp-action="Index" class="mb-4">
+            <form method="get" asp-action="Index" class="mb-3">
                 <input type="hidden" name="audience" value="@currentAudience" />
                 <input type="hidden" name="category" value="@currentCategory" />
                 <input type="hidden" name="subCategory" value="@currentSubCategory" />
                 <input type="hidden" name="flow" value="@currentFlow" />
+                <input type="hidden" name="governorate" value="@currentGovernorate" />
                 <input type="hidden" name="city" value="@currentCity" />
                 <input type="hidden" name="sortBy" value="@currentSort" />
                 <div class="input-group input-group-lg shadow-sm rounded-3 overflow-hidden">
@@ -215,6 +232,26 @@
                     <button class="btn btn-teal px-4" type="submit" aria-label="بحث"><i class="bi bi-search"></i></button>
                 </div>
             </form>
+
+            <!-- حاسبة التوصيل والشحن المباشرة على الكتالوج -->
+            <div class="dawy-card p-3 mb-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="small fw-bold text-teal">
+                        <i class="bi bi-truck me-1"></i>
+                        حاسبة الشحن وعمولة المنصة (@pricing.DevicePlatformPercent.ToString("0")%):
+                    </div>
+                    <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="خيارات الشحن بالكتالوج">
+                        <input type="radio" class="btn-check" name="catalogDeliveryMode" id="catSelfPickup" value="self" data-shipping="@pricing.SelfPickupShippingFee.ToString(inv)" checked />
+                        <label class="btn btn-outline-teal" for="catSelfPickup">استلام شخصي (@pricing.SelfPickupShippingFee.ToString("0") ج.م شحن)</label>
+
+                        <input type="radio" class="btn-check" name="catalogDeliveryMode" id="catSameGov" value="same" data-shipping="@pricing.SameGovernorateShippingFee.ToString(inv)" />
+                        <label class="btn btn-outline-teal" for="catSameGov">توصيل نفس المحافظة (@pricing.SameGovernorateShippingFee.ToString("0") ج.م)</label>
+
+                        <input type="radio" class="btn-check" name="catalogDeliveryMode" id="catDiffGov" value="diff" data-shipping="@pricing.DifferentGovernorateShippingFee.ToString(inv)" />
+                        <label class="btn btn-outline-teal" for="catDiffGov">توصيل محافظة أخرى (@pricing.DifferentGovernorateShippingFee.ToString("0") ج.م)</label>
+                    </div>
+                </div>
+            </div>
 
             @if (!Model.Any())
             {
@@ -233,8 +270,16 @@
                         var savingsPercent = showSavings
                             ? (int)Math.Round((item.OriginalPharmacyPrice - item.FinalBeneficiaryPrice) / item.OriginalPharmacyPrice * 100m, 0, MidpointRounding.AwayFromZero)
                             : 0;
+                        var originGov = !string.IsNullOrWhiteSpace(item.Pharmacy?.Governorate)
+                            ? item.Pharmacy!.Governorate
+                            : (!string.IsNullOrWhiteSpace(item.Governorate) ? item.Governorate : "القاهرة");
 
-                        <div class="dawy-card p-3 px-4">
+                        <div class="dawy-card p-3 px-4 catalog-product-card"
+                             data-base-price="@item.FinalBeneficiaryPrice.ToString(inv)"
+                             data-seller-price="@item.SellerPrice.ToString(inv)"
+                             data-platform-fee="@item.PlatformFee.ToString(inv)"
+                             data-original-price="@item.OriginalPharmacyPrice.ToString(inv)"
+                             data-flow="@item.ListingFlow">
                             <div class="row align-items-center g-3">
                                 <div class="col-md-7 d-flex align-items-center gap-3">
                                     <div class="bg-teal-light text-teal rounded-3 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 64px; height: 64px;">
@@ -244,6 +289,7 @@
                                         <div class="d-flex flex-wrap gap-1 mb-1">
                                             <span class="badge bg-teal-light text-teal">@MedicalCategories.Audiences.GetShortLabel(item.TargetAudience)</span>
                                             <span class="badge @(isDirect ? "bg-success" : "bg-secondary")">@ListingFlows.GetLabel(item.ListingFlow)</span>
+                                            <span class="badge bg-light text-dark border">@originGov</span>
                                             @if (showSavings && savingsPercent > 0)
                                             {
                                                 <span class="badge bg-success">وفر @savingsPercent% عن السوق</span>
@@ -253,23 +299,37 @@
                                         <div class="text-muted small mb-1">
                                             @item.Category
                                             @(!string.IsNullOrWhiteSpace(item.SubCategory) ? $" / {item.SubCategory}" : "")
-                                            @(item.Pharmacy != null ? $" • {item.Pharmacy.PharmacyName}" : " • توصيل مباشر C2C")
+                                            @(item.Pharmacy != null ? $" • {item.Pharmacy.PharmacyName}" : " • تبادل مباشر C2C")
                                         </div>
                                         <div class="d-flex flex-wrap align-items-center gap-3 small">
                                             <span class="text-teal fw-bold">متوفر - @item.Quantity عبوة</span>
                                             @if (item.FinalBeneficiaryPrice <= 0)
                                             {
-                                                <span class="badge-approved py-1 px-2">مجاني</span>
+                                                <span class="fw-bold text-success js-live-total">مجاني (0.00 ج.م)</span>
                                             }
                                             else
                                             {
                                                 <span class="fw-bold text-teal">
-                                                    @item.FinalBeneficiaryPrice.ToString("0.00") ج.م
+                                                    <span class="js-live-total">@item.FinalBeneficiaryPrice.ToString("0.00") ج.م</span>
                                                     @if (showSavings)
                                                     {
                                                         <del class="text-muted fw-normal ms-1">@item.OriginalPharmacyPrice.ToString("0.00") ج.م</del>
                                                     }
                                                 </span>
+                                            }
+                                        </div>
+                                        <div class="text-muted js-live-breakdown" style="font-size: 0.78rem;">
+                                            @if (item.FinalBeneficiaryPrice <= 0)
+                                            {
+                                                @:تبرع خيري • شحن 0.00 ج.م (استلام شخصي)
+                                            }
+                                            else if (isDirect)
+                                            {
+                                                @:البائع @item.SellerPrice.ToString("0.00") + عمولة @pricing.DevicePlatformPercent.ToString("0")% (@item.PlatformFee.ToString("0.00")) + شحن 0.00 ج.م
+                                            }
+                                            else
+                                            {
+                                                @:السعر الرسمي بالصيدلية @item.FinalBeneficiaryPrice.ToString("0.00") + شحن 0.00 ج.م
                                             }
                                         </div>
                                     </div>
@@ -293,3 +353,57 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var radios = document.querySelectorAll('input[name="catalogDeliveryMode"]');
+            var cards = document.querySelectorAll('.catalog-product-card');
+            var platformPct = @pricing.DevicePlatformPercent.ToString(inv);
+
+            function round2(v) {
+                return Math.round((v + Number.EPSILON) * 100) / 100;
+            }
+
+            function updateCatalogPrices() {
+                var selected = document.querySelector('input[name="catalogDeliveryMode"]:checked');
+                var shipping = selected ? (parseFloat(selected.getAttribute('data-shipping')) || 0) : 0;
+                var mode = selected ? selected.value : 'self';
+                var modeLabel = mode === 'same' ? 'نفس المحافظة' : mode === 'diff' ? 'محافظة أخرى' : 'استلام شخصي';
+
+                cards.forEach(function (card) {
+                    var base = parseFloat(card.getAttribute('data-base-price')) || 0;
+                    var seller = parseFloat(card.getAttribute('data-seller-price')) || 0;
+                    var plat = parseFloat(card.getAttribute('data-platform-fee')) || 0;
+                    var flow = card.getAttribute('data-flow');
+                    var totalEl = card.querySelector('.js-live-total');
+                    var breakdownEl = card.querySelector('.js-live-breakdown');
+
+                    var total = round2(base + shipping);
+                    if (totalEl) {
+                        if (base <= 0 && shipping <= 0) {
+                            totalEl.textContent = 'مجاني (0.00 ج.م)';
+                        } else {
+                            totalEl.textContent = total.toFixed(2) + ' ج.م';
+                        }
+                    }
+
+                    if (breakdownEl) {
+                        if (base <= 0) {
+                            breakdownEl.textContent = 'تبرع خيري (0.00 ج.م) + شحن ' + shipping.toFixed(2) + ' ج.م (' + modeLabel + ')';
+                        } else if (flow === '@ListingFlows.DirectC2C') {
+                            breakdownEl.textContent = 'البائع ' + seller.toFixed(2) + ' + عمولة ' + platformPct + '% (' + plat.toFixed(2) + ') + شحن ' + shipping.toFixed(2) + ' ج.م (' + modeLabel + ')';
+                        } else {
+                            breakdownEl.textContent = 'السعر الرسمي ' + base.toFixed(2) + ' + شحن ' + shipping.toFixed(2) + ' ج.م (' + modeLabel + ')';
+                        }
+                    }
+                });
+            }
+
+            radios.forEach(function (r) {
+                r.addEventListener('change', updateCatalogPrices);
+            });
+            updateCatalogPrices();
+        })();
+    </script>
+}

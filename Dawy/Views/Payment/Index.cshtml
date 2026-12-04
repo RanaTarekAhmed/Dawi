@@ -1,19 +1,24 @@
 @model IEnumerable<Dawi.Models.Request>
+@using System.Globalization
+@using Dawi.Models
 @{
     ViewData["Title"] = "المدفوعات ورسوم الاستلام";
+    var inv = CultureInfo.InvariantCulture;
+    var pricing = ViewBag.PricingOptions as PricingOptions ?? new PricingOptions();
+    var governorates = ViewBag.Governorates as IReadOnlyList<string> ?? EgyptianGovernorates.All;
     var list = Model.ToList();
     var unpaidList = list.Where(r => !r.IsPaid && r.RejectionReason == null && r.CollectedAt == null).ToList();
     var paidCount = list.Count(r => r.IsPaid);
     var totalDue = unpaidList.Sum(r => r.FeeAmount);
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4" dir="rtl">
     <div>
         <h3 class="fw-bold text-teal mb-1"><i class="bi bi-credit-card-2-front me-1"></i> المدفوعات ورسوم الاستلام</h3>
-        <p class="text-muted small mb-0">متابعة ودفع رسوم استلام الأدوية المقررة من الصيدليات</p>
+        <p class="text-muted small mb-0">متابعة ودفع رسوم الطلبات مع حاسبة عمولة المنصة (@pricing.DevicePlatformPercent.ToString("0")%) والشحن الثابت بالمحافظة</p>
     </div>
     <a asp-controller="Category" asp-action="Index" class="btn btn-outline-teal btn-sm">
-        <i class="bi bi-capsule"></i> تصفح الأدوية
+        <i class="bi bi-capsule"></i> تصفح المنتجات
     </a>
 </div>
 
@@ -27,11 +32,11 @@
 }
 
 <!-- كروت ملخص المدفوعات -->
-<div class="row g-3 mb-4 text-center">
+<div class="row g-3 mb-4 text-center" dir="rtl">
     <div class="col-md-4">
         <div class="dawy-card p-3">
             <div class="text-muted small">إجمالي المبلغ المستحق حالياً</div>
-            <h3 class="fw-bold text-warning mt-1 mb-0">@totalDue.ToString("0.00") ج.م</h3>
+            <h3 id="summaryTotalDue" class="fw-bold text-warning mt-1 mb-0">@totalDue.ToString("0.00") ج.م</h3>
         </div>
     </div>
     <div class="col-md-4">
@@ -48,7 +53,49 @@
     </div>
 </div>
 
-<div class="dawy-card p-4">
+<!-- حاسبة عمولة المنصة 5% والشحن الثابت بالمحافظة -->
+<div class="dawy-card p-4 mb-4" dir="rtl">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h6 class="fw-bold text-teal mb-0">
+            <i class="bi bi-calculator me-1"></i> حاسبة المدفوعات المباشرة (عمولة @pricing.DevicePlatformPercent.ToString("0")% + شحن ثابت)
+        </h6>
+        <div class="d-flex flex-wrap gap-1">
+            <span class="badge bg-teal-light text-teal">استلام شخصي @pricing.SelfPickupShippingFee.ToString("0") ج.م</span>
+            <span class="badge bg-teal-light text-teal">نفس المحافظة @pricing.SameGovernorateShippingFee.ToString("0") ج.م</span>
+            <span class="badge bg-teal-light text-teal">محافظة أخرى @pricing.DifferentGovernorateShippingFee.ToString("0") ج.م</span>
+        </div>
+    </div>
+    <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+            <label for="paySimOriginal" class="form-label small fw-bold text-muted">السعر الأصلي بالسوق (ج.م)</label>
+            <input id="paySimOriginal" type="number" min="0" step="0.01" value="500" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-3">
+            <label for="paySimSeller" class="form-label small fw-bold text-muted">سعر البائع (ج.م)</label>
+            <input id="paySimSeller" type="number" min="0" step="0.01" value="250" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-6">
+            <div class="btn-group btn-group-sm flex-wrap w-100" role="group" aria-label="اختر طريقة التوصيل في حاسبة المدفوعات">
+                <input type="radio" class="btn-check" name="paySimDelivery" id="paySimSelf" value="self" data-shipping="@pricing.SelfPickupShippingFee.ToString(inv)" checked />
+                <label class="btn btn-outline-teal" for="paySimSelf">استلام شخصي (@pricing.SelfPickupShippingFee.ToString("0") ج.م شحن)</label>
+
+                <input type="radio" class="btn-check" name="paySimDelivery" id="paySimSame" value="same" data-shipping="@pricing.SameGovernorateShippingFee.ToString(inv)" />
+                <label class="btn btn-outline-teal" for="paySimSame">توصيل نفس المحافظة (@pricing.SameGovernorateShippingFee.ToString("0") ج.م)</label>
+
+                <input type="radio" class="btn-check" name="paySimDelivery" id="paySimDiff" value="diff" data-shipping="@pricing.DifferentGovernorateShippingFee.ToString(inv)" />
+                <label class="btn btn-outline-teal" for="paySimDiff">توصيل محافظة أخرى (@pricing.DifferentGovernorateShippingFee.ToString("0") ج.م)</label>
+            </div>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-4 small mt-3 pt-2 border-top">
+        <span>سعر البائع: <strong id="paySimSellerOut">250.00 ج.م</strong></span>
+        <span>عمولة المنصة (@pricing.DevicePlatformPercent.ToString("0")%): <strong id="paySimPlatOut">25.00 ج.م</strong></span>
+        <span>الشحن: <strong id="paySimShipOut">0.00 ج.م</strong></span>
+        <span class="text-teal fw-bold">الإجمالي المستحق للدفع: <strong id="paySimTotalOut">275.00 ج.م</strong></span>
+    </div>
+</div>
+
+<div class="dawy-card p-4" dir="rtl">
     @if (!list.Any())
     {
         <div class="text-center text-muted py-5">
@@ -62,10 +109,10 @@
             <table class="table align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th>الدواء</th>
+                        <th>المنتج</th>
                         <th>الكمية</th>
-                        <th>موعد الاستلام</th>
-                        <th>الرسوم</th>
+                        <th>طريقة التوصيل والشحن</th>
+                        <th>الإجمالي</th>
                         <th>الحالة</th>
                         <th class="text-center">الإجراءات</th>
                     </tr>
@@ -73,30 +120,96 @@
                 <tbody>
                     @foreach (var item in list)
                     {
-                        var isDirectNoPharmacy = item.Product != null && item.Product.ListingFlow == Dawi.Models.ListingFlows.DirectC2C && !item.Product.PharmacyId.HasValue;
-                        var canPay = !item.IsPaid
-                                     && item.RejectionReason == null
-                                     && item.CollectedAt == null
+                        var isDirectNoPharmacy = item.Product != null && item.Product.ListingFlow == ListingFlows.DirectC2C && !item.Product.PharmacyId.HasValue;
+                        var canEditDelivery = !item.IsPaid && item.RejectionReason == null && item.CollectedAt == null && item.Status != RequestStatus.Cancelled;
+                        var canPay = canEditDelivery
                                      && item.FeeAmount > 0
                                      && (item.CollectionDate != null || isDirectNoPharmacy);
-                        <tr>
-                            <td class="fw-bold">@item.Product?.ProductName</td>
-                            <td>@item.RequestedQuantity عبوة</td>
+                        var originGov = !string.IsNullOrWhiteSpace(item.Product?.Pharmacy?.Governorate)
+                            ? item.Product!.Pharmacy!.Governorate
+                            : (!string.IsNullOrWhiteSpace(item.Product?.Governorate) ? item.Product!.Governorate : "القاهرة");
+                        var itemsSubtotal = item.Product != null
+                            ? Math.Round(item.Product.FinalBeneficiaryPrice * item.RequestedQuantity, 2, MidpointRounding.AwayFromZero)
+                            : Math.Max(0m, item.FeeAmount - item.ShippingFee);
+                        var isPickup = DeliveryMethods.IsPickup(item.DeliveryMethod);
+                        var pickupValue = item.Product?.PharmacyId.HasValue == true
+                            ? DeliveryMethods.PharmacyPickup
+                            : DeliveryMethods.SelfPickup;
+                        var currentRowMode = isPickup
+                            ? "self"
+                            : (EgyptianGovernorates.IsSameGovernorate(originGov, item.Governorate) ? "same" : "diff");
+
+                        <tr class="payment-order-row"
+                            data-unpaid="@(canEditDelivery ? "true" : "false")"
+                            data-subtotal="@itemsSubtotal.ToString(inv)"
+                            data-origin-gov="@originGov">
                             <td>
+                                <div class="fw-bold">@item.Product?.ProductName</div>
+                                <small class="text-muted">المصدر: @originGov</small>
                                 @if (item.CollectionDate.HasValue)
                                 {
-                                    <span dir="ltr">@item.CollectionDate.Value.ToString("yyyy/MM/dd HH:mm")</span>
+                                    <div class="small text-muted" dir="ltr" style="text-align: right;">الموعد: @item.CollectionDate.Value.ToString("yyyy/MM/dd HH:mm")</div>
                                 }
                                 else if (isDirectNoPharmacy)
                                 {
-                                    <span class="badge bg-teal-light text-teal">تبادل مباشر C2C</span>
+                                    <div><span class="badge bg-teal-light text-teal">تبادل مباشر C2C</span></div>
                                 }
                                 else
                                 {
-                                    <span class="text-muted small">بانتظار الجدولة</span>
+                                    <div class="text-muted small">بانتظار جدولة الصيدلية</div>
                                 }
                             </td>
-                            <td class="fw-bold text-teal">@item.FeeAmount.ToString("0.00") ج.م</td>
+                            <td>@item.RequestedQuantity عبوة</td>
+                            <td style="min-width: 260px;">
+                                @if (canEditDelivery)
+                                {
+                                    <form asp-action="UpdateDelivery" method="post" class="row-delivery-form">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@item.RequestId" />
+                                        <input type="hidden" name="deliveryMethod" class="row-method-input" value="@item.DeliveryMethod" />
+
+                                        <div class="btn-group btn-group-sm w-100 mb-2" role="group">
+                                            <input type="radio" class="btn-check row-mode-radio" name="rowMode_@item.RequestId" id="rmSelf_@item.RequestId" value="self" data-pickup="@pickupValue" @(currentRowMode == "self" ? "checked" : "") />
+                                            <label class="btn btn-outline-teal" for="rmSelf_@item.RequestId">استلام (@pricing.SelfPickupShippingFee.ToString("0"))</label>
+
+                                            <input type="radio" class="btn-check row-mode-radio" name="rowMode_@item.RequestId" id="rmSame_@item.RequestId" value="same" @(currentRowMode == "same" ? "checked" : "") />
+                                            <label class="btn btn-outline-teal" for="rmSame_@item.RequestId">نفس المحافظة (@pricing.SameGovernorateShippingFee.ToString("0"))</label>
+
+                                            <input type="radio" class="btn-check row-mode-radio" name="rowMode_@item.RequestId" id="rmDiff_@item.RequestId" value="diff" @(currentRowMode == "diff" ? "checked" : "") />
+                                            <label class="btn btn-outline-teal" for="rmDiff_@item.RequestId">محافظة أخرى (@pricing.DifferentGovernorateShippingFee.ToString("0"))</label>
+                                        </div>
+
+                                        <div class="row-gov-wrap @(isPickup ? "d-none" : "")">
+                                            <select name="governorate" class="form-select form-select-sm mb-1 row-gov-select">
+                                                <option value="">-- المحافظة --</option>
+                                                @foreach (var gov in governorates)
+                                                {
+                                                    <option value="@gov" selected="@(item.Governorate == gov)">@gov</option>
+                                                }
+                                            </select>
+                                            <input type="text" name="deliveryAddress" value="@item.DeliveryAddress" class="form-control form-control-sm mb-1 row-addr-input" placeholder="عنوان التوصيل بالتفصيل" />
+                                        </div>
+
+                                        <div class="d-flex justify-content-between align-items-center gap-2">
+                                            <small class="text-muted">الشحن: <strong class="row-ship-text">@item.ShippingFee.ToString("0.00") ج.م</strong></small>
+                                            <button type="submit" class="btn btn-outline-teal btn-sm py-0 px-2">حفظ</button>
+                                        </div>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <div class="small">@DeliveryMethods.GetLabel(item.DeliveryMethod)</div>
+                                    @if (!string.IsNullOrWhiteSpace(item.Governorate))
+                                    {
+                                        <small class="d-block text-muted">المحافظة: @item.Governorate</small>
+                                    }
+                                    <small class="d-block text-muted">الشحن: @item.ShippingFee.ToString("0.00") ج.م</small>
+                                }
+                            </td>
+                            <td class="fw-bold text-teal">
+                                <span class="row-total-text">@item.FeeAmount.ToString("0.00") ج.م</span>
+                                <small class="d-block fw-normal text-muted">المنتجات: @itemsSubtotal.ToString("0.00") ج.م</small>
+                            </td>
                             <td>
                                 @if (item.RejectionReason != null)
                                 {
@@ -130,4 +243,130 @@
         </div>
     }
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var platformPct = @pricing.DevicePlatformPercent.ToString(inv);
+            var shipSelf = @pricing.SelfPickupShippingFee.ToString(inv);
+            var shipSame = @pricing.SameGovernorateShippingFee.ToString(inv);
+            var shipDiff = @pricing.DifferentGovernorateShippingFee.ToString(inv);
+
+            function round2(v) {
+                return Math.round((v + Number.EPSILON) * 100) / 100;
+            }
+
+            // 1. Live Standalone Payment Calculator
+            var simOrig = document.getElementById('paySimOriginal');
+            var simSeller = document.getElementById('paySimSeller');
+            var simRadios = document.querySelectorAll('input[name="paySimDelivery"]');
+            var simSellerOut = document.getElementById('paySimSellerOut');
+            var simPlatOut = document.getElementById('paySimPlatOut');
+            var simShipOut = document.getElementById('paySimShipOut');
+            var simTotalOut = document.getElementById('paySimTotalOut');
+
+            function updatePaySim() {
+                var orig = parseFloat(simOrig && simOrig.value) || 0;
+                var seller = parseFloat(simSeller && simSeller.value) || 0;
+                var selected = document.querySelector('input[name="paySimDelivery"]:checked');
+                var ship = selected ? (parseFloat(selected.getAttribute('data-shipping')) || 0) : 0;
+                var plat = seller > 0 && orig > 0 ? round2(orig * platformPct / 100) : 0;
+                var total = round2(seller + plat + ship);
+
+                if (simSellerOut) simSellerOut.textContent = seller.toFixed(2) + ' ج.م';
+                if (simPlatOut) simPlatOut.textContent = plat.toFixed(2) + ' ج.م';
+                if (simShipOut) simShipOut.textContent = ship.toFixed(2) + ' ج.م';
+                if (simTotalOut) simTotalOut.textContent = total.toFixed(2) + ' ج.م';
+            }
+
+            if (simOrig) simOrig.addEventListener('input', updatePaySim);
+            if (simSeller) simSeller.addEventListener('input', updatePaySim);
+            simRadios.forEach(function (r) { r.addEventListener('change', updatePaySim); });
+            updatePaySim();
+
+            // 2. Live Order Row Delivery Toggle
+            var summaryTotalDueEl = document.getElementById('summaryTotalDue');
+            var orderRows = document.querySelectorAll('.payment-order-row');
+
+            function recalcSummaryDue() {
+                if (!summaryTotalDueEl) return;
+                var sum = 0;
+                orderRows.forEach(function (row) {
+                    if (row.getAttribute('data-unpaid') !== 'true') return;
+                    var totalAttr = parseFloat(row.getAttribute('data-live-total'));
+                    if (!isNaN(totalAttr)) sum += totalAttr;
+                });
+                summaryTotalDueEl.textContent = round2(sum).toFixed(2) + ' ج.م';
+            }
+
+            orderRows.forEach(function (row) {
+                var subtotal = parseFloat(row.getAttribute('data-subtotal')) || 0;
+                var originGov = row.getAttribute('data-origin-gov') || '';
+                var form = row.querySelector('.row-delivery-form');
+                if (!form) {
+                    row.setAttribute('data-live-total', subtotal);
+                    return;
+                }
+
+                var methodInput = form.querySelector('.row-method-input');
+                var govWrap = form.querySelector('.row-gov-wrap');
+                var govSelect = form.querySelector('.row-gov-select');
+                var addrInput = form.querySelector('.row-addr-input');
+                var shipText = form.querySelector('.row-ship-text');
+                var totalText = row.querySelector('.row-total-text');
+                var radios = form.querySelectorAll('.row-mode-radio');
+
+                function updateRow(fromRadio) {
+                    var checked = form.querySelector('.row-mode-radio:checked');
+                    var mode = checked ? checked.value : 'self';
+                    var pickupVal = checked ? (checked.getAttribute('data-pickup') || '@DeliveryMethods.PharmacyPickup') : '@DeliveryMethods.PharmacyPickup';
+                    var isPickup = mode === 'self';
+
+                    if (methodInput) methodInput.value = isPickup ? pickupVal : '@DeliveryMethods.HomeDelivery';
+                    if (govWrap) govWrap.classList.toggle('d-none', isPickup);
+                    if (govSelect) govSelect.required = !isPickup;
+                    if (addrInput) addrInput.required = !isPickup;
+
+                    if (fromRadio && govSelect) {
+                        if (mode === 'same') govSelect.value = originGov;
+                        else if (mode === 'diff' && govSelect.value === originGov) govSelect.value = '';
+                    }
+
+                    var ship = shipSelf;
+                    if (mode === 'same') ship = shipSame;
+                    else if (mode === 'diff') ship = shipDiff;
+
+                    if (!isPickup && govSelect && govSelect.value) {
+                        ship = govSelect.value === originGov ? shipSame : shipDiff;
+                    }
+
+                    var liveTotal = round2(subtotal + ship);
+                    row.setAttribute('data-live-total', liveTotal);
+                    if (shipText) shipText.textContent = ship.toFixed(2) + ' ج.م';
+                    if (totalText) totalText.textContent = liveTotal.toFixed(2) + ' ج.م';
+                    recalcSummaryDue();
+                }
+
+                radios.forEach(function (r) {
+                    r.addEventListener('change', function () { updateRow(true); });
+                });
+
+                if (govSelect) {
+                    govSelect.addEventListener('change', function () {
+                        if (govSelect.value === originGov) {
+                            var rSame = form.querySelector('.row-mode-radio[value="same"]');
+                            if (rSame) rSame.checked = true;
+                        } else if (govSelect.value) {
+                            var rDiff = form.querySelector('.row-mode-radio[value="diff"]');
+                            if (rDiff) rDiff.checked = true;
+                        }
+                        updateRow(false);
+                    });
+                }
+
+                updateRow(false);
+            });
+        })();
+    </script>
+}
 

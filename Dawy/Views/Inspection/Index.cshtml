@@ -15,16 +15,31 @@
                 </div>
             </div>
             <nav class="nav flex-column">
-                <a class="nav-link" asp-controller="Pharmacy" asp-action="MyPharmacies"><i class="bi bi-house-door"></i> الرئيسية</a>
+                <a class="nav-link" asp-controller="Pharmacy" asp-action="MyPharmacies"><i class="bi bi-house-door"></i> صيدلياتي</a>
                 <a class="nav-link active" asp-controller="Inspection" asp-action="Index"><i class="bi bi-clipboard2-check"></i> التبرعات الواردة</a>
-                <a class="nav-link" asp-controller="Category" asp-action="Index"><i class="bi bi-capsule"></i> المنتجات</a>
-                <a class="nav-link" asp-controller="Collection" asp-action="Index"><i class="bi bi-bag-check"></i> طلبات المستفيدين</a>
+                <a class="nav-link" asp-controller="Request" asp-action="PharmacyRequests"><i class="bi bi-bag-check"></i> طلبات المستفيدين</a>
+                <a class="nav-link" asp-controller="Collection" asp-action="Index"><i class="bi bi-calendar-check"></i> مواعيد الاستلام</a>
             </nav>
         </div>
     </div>
 
     <!-- جدول التبرعات الواردة للمراجعة -->
     <div class="col-lg-9">
+        @if (TempData["SuccessMessage"] != null)
+        {
+            <div class="alert alert-success alert-dismissible fade show rounded-3 mb-3" role="alert">
+                @TempData["SuccessMessage"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        }
+        @if (TempData["ErrorMessage"] != null)
+        {
+            <div class="alert alert-danger alert-dismissible fade show rounded-3 mb-3" role="alert">
+                @TempData["ErrorMessage"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        }
+
         <div class="dawy-card p-4">
             <h4 class="fw-bold mb-4">التبرعات الواردة للمراجعة</h4>
 

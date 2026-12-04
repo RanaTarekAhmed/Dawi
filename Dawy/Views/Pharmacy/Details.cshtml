@@ -11,7 +11,7 @@
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
             <div>
                 <h2 class="fw-bold text-teal mb-2">@Model.PharmacyName</h2>
-                <p class="mb-1"><strong>المدينة:</strong> @Model.City</p>
+                <p class="mb-1"><strong>المحافظة والمدينة:</strong> @(!string.IsNullOrWhiteSpace(Model.Governorate) ? $"{Model.Governorate} — {Model.City}" : Model.City)</p>
                 <p class="mb-1"><strong>العنوان:</strong> @Model.Address</p>
                 <p class="mb-0" dir="ltr" style="text-align: right;"><strong>رقم الهاتف:</strong> @Model.PhoneNumber</p>
             </div>

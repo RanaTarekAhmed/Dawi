@@ -18,8 +18,10 @@ namespace Dawi.Models
         public int RequestedQuantity { get; set; }
         public DateTime? CollectionDate { get; set; }
         public decimal FeeAmount { get; set; }
+        public decimal ShippingFee { get; set; }
         public bool IsPaid { get; set; }
         public string DeliveryMethod { get; set; } = DeliveryMethods.PharmacyPickup;
+        public string? Governorate { get; set; }
         public string? DeliveryAddress { get; set; }
         public string? RejectionReason { get; set; }
 

@@ -53,6 +53,10 @@ namespace Dawi.ViewModels
         public string? PharmacyAddress { get; set; }
 
         [StringLength(100)]
+        [Display(Name = "Pharmacy Governorate")]
+        public string? PharmacyGovernorate { get; set; }
+
+        [StringLength(100)]
         [Display(Name = "Pharmacy City")]
         public string? PharmacyCity { get; set; }
 

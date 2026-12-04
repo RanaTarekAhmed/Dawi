@@ -64,6 +64,10 @@
                             <th class="bg-light">الصيدلية المستلمة</th>
                             <td>@(Model.Pharmacy?.PharmacyName ?? "تبادل مباشر بدون صيدلية (C2C)")</td>
                         </tr>
+                        <tr>
+                            <th class="bg-light">المحافظة</th>
+                            <td>@(!string.IsNullOrWhiteSpace(Model.Governorate) ? Model.Governorate : (Model.Pharmacy?.Governorate ?? "—"))</td>
+                        </tr>
                         @if (!string.IsNullOrWhiteSpace(Model.SellerPickupAddress))
                         {
                             <tr>
@@ -188,15 +192,33 @@
                                             <span class="badge-pending">@req.FeeAmount.ToString("0.00") ج.م (بانتظار الدفع)</span>
                                         }
                                     </td>
-                                    <td>@req.Status</td>
                                     <td>
-                                        @if (User.IsInRole(Roles.Donor) && req.CollectedAt == null && req.RejectionReason == null && req.Status != RequestStatus.Cancelled && (req.FeeAmount == 0 || req.IsPaid))
+                                        @req.Status
+                                        @if (!string.IsNullOrWhiteSpace(req.RejectionReason))
                                         {
-                                            <form asp-action="ConfirmDirectDelivery" method="post">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="requestId" value="@req.RequestId" />
-                                                <button type="submit" class="btn btn-teal btn-sm">تأكيد التسليم</button>
-                                            </form>
+                                            <small class="d-block text-danger">السبب: @req.RejectionReason</small>
+                                        }
+                                    </td>
+                                    <td>
+                                            @if (User.IsInRole(Roles.Donor) && req.CollectedAt == null && req.RejectionReason == null && req.Status != RequestStatus.Cancelled)
+                                        {
+                                            <div class="d-flex flex-wrap gap-1">
+                                                @if (req.FeeAmount == 0 || req.IsPaid)
+                                                {
+                                                    <form asp-action="ConfirmDirectDelivery" method="post" class="d-inline">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="requestId" value="@req.RequestId" />
+                                                        <button type="submit" class="btn btn-teal btn-sm">تأكيد التسليم</button>
+                                                    </form>
+                                                }
+                                                @if (req.Status == RequestStatus.Pending || req.Status == RequestStatus.Approved)
+                                                {
+                                                    <button type="button" class="btn btn-outline-danger btn-sm"
+                                                            data-bs-toggle="modal" data-bs-target="#rejectDirectModal-@req.RequestId">
+                                                        رفض
+                                                    </button>
+                                                }
+                                            </div>
                                         }
                                     </td>
                                 </tr>
@@ -208,3 +230,32 @@
         }
     </div>
 </div>
+
+@if (isDirect && !Model.PharmacyId.HasValue && User.IsInRole(Roles.Donor))
+{
+    @foreach (var req in Model.Requests.Where(r => r.CollectedAt == null && r.RejectionReason == null && r.Status != RequestStatus.Cancelled && (r.Status == RequestStatus.Pending || r.Status == RequestStatus.Approved)))
+    {
+        <div class="modal fade" id="rejectDirectModal-@req.RequestId" tabindex="-1" aria-hidden="true" dir="rtl">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form asp-action="RejectDirectRequest" method="post">
+                        @Html.AntiForgeryToken()
+                        <div class="modal-header">
+                            <h5 class="modal-title">رفض الطلب المباشر</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body">
+                            <input type="hidden" name="requestId" value="@req.RequestId" />
+                            <label class="form-label small fw-bold">سبب الرفض (سيظهر للمستفيد)</label>
+                            <textarea name="reason" class="form-control" rows="3" required placeholder="اكتب سبب الرفض هنا..."></textarea>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                            <button type="submit" class="btn btn-danger">تأكيد الرفض</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+}
