@@ -63,26 +63,9 @@
 </style>
 
 <div dir="rtl">
-    <!-- بوابة الاختيار الرئيسية: بشري / بيطري + مبدّل سريع -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
-            <h3 class="fw-bold text-teal mb-1">كتالوج الأدوية والمستلزمات الطبية</h3>
-            <p class="text-muted small mb-0">اختر القسم المطلوب (بشري أو بيطري) وتصفح الأصناف المتاحة</p>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-            <a asp-action="Index" asp-route-audience=""
-               class="btn btn-sm audience-pill @(string.IsNullOrEmpty(currentAudience) ? "btn-teal" : "btn-outline-teal")">
-                الكل (@totalCount)
-            </a>
-            <a asp-action="Index" asp-route-audience="@MedicalCategories.Audiences.Human"
-               class="btn btn-sm audience-pill @(currentAudience == MedicalCategories.Audiences.Human ? "btn-teal" : "btn-outline-teal")">
-                <i class="bi bi-person-heart me-1"></i> بشري (@humanCount)
-            </a>
-            <a asp-action="Index" asp-route-audience="@MedicalCategories.Audiences.Veterinary"
-               class="btn btn-sm audience-pill @(currentAudience == MedicalCategories.Audiences.Veterinary ? "btn-teal" : "btn-outline-teal")">
-                <i class="bi bi-heart-pulse me-1"></i> بيطري (@vetCount)
-            </a>
-        </div>
+    <div class="mb-3">
+        <h3 class="fw-bold text-teal mb-1">كتالوج الأدوية والمستلزمات الطبية</h3>
+        <p class="text-muted small mb-0">ابحث عن الصنف المطلوب وتصفح المنتجات المتاحة</p>
     </div>
 
     <div class="row g-3 mb-4">
@@ -228,7 +211,7 @@
                 <input type="hidden" name="city" value="@currentCity" />
                 <input type="hidden" name="sortBy" value="@currentSort" />
                 <div class="input-group input-group-lg shadow-sm rounded-3 overflow-hidden">
-                    <input type="text" name="search" value="@currentSearch" class="form-control border-0" placeholder="ابحث عن اسم الدواء أو الجهاز أو التخصص..." />
+                <input type="text" name="search" value="@currentSearch" class="form-control border-0" placeholder="ابحث عن اسم الدواء أو الجهاز أو التخصص..." />
                     <button class="btn btn-teal px-4" type="submit" aria-label="بحث"><i class="bi bi-search"></i></button>
                 </div>
             </form>
@@ -262,7 +245,7 @@
             }
             else
             {
-                <div class="d-flex flex-column gap-3">
+                <div id="catalogProductList" class="d-flex flex-column gap-3">
                     @foreach (var item in Model)
                     {
                         var isDirect = item.ListingFlow == ListingFlows.DirectC2C;
@@ -275,6 +258,7 @@
                             : (!string.IsNullOrWhiteSpace(item.Governorate) ? item.Governorate : "القاهرة");
 
                         <div class="dawy-card p-3 px-4 catalog-product-card"
+                             data-search-text="@item.ProductName @item.Category @item.SubCategory @item.Pharmacy?.PharmacyName @originGov"
                              data-base-price="@item.FinalBeneficiaryPrice.ToString(inv)"
                              data-seller-price="@item.SellerPrice.ToString(inv)"
                              data-platform-fee="@item.PlatformFee.ToString(inv)"
@@ -349,6 +333,9 @@
                         </div>
                     }
                 </div>
+                <div id="catalogSearchEmpty" class="alert alert-info mt-3 d-none">
+                    لا توجد منتجات مطابقة لما كتبته.
+                </div>
             }
         </div>
     </div>
@@ -356,6 +343,33 @@
 
 @section Scripts {
     <script>
+        function searchproduct(searchkey) {
+            var cards = document.querySelectorAll('.catalog-product-card');
+            var emptyMessage = document.getElementById('catalogSearchEmpty');
+            var normalizedSearch = (searchkey || '').trim().toLowerCase();
+            var visibleCount = 0;
+
+            cards.forEach(function (card) {
+                var productText = (card.getAttribute('data-search-text') || '').toLowerCase();
+                var isMatch = !normalizedSearch || productText.includes(normalizedSearch);
+                card.classList.toggle('d-none', !isMatch);
+                if (isMatch) visibleCount++;
+            });
+
+            if (emptyMessage) {
+                emptyMessage.classList.toggle('d-none', visibleCount !== 0 || !normalizedSearch);
+            }
+        }
+
+        (function () {
+            var searchInput = document.querySelector('input[name="search"]:not([type="hidden"])');
+            if (!searchInput) return;
+
+            searchInput.addEventListener('input', function () {
+                searchproduct(searchInput.value);
+            });
+        })();
+
         (function () {
             var radios = document.querySelectorAll('input[name="catalogDeliveryMode"]');
             var cards = document.querySelectorAll('.catalog-product-card');

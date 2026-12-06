@@ -310,6 +310,49 @@
                     box-shadow: 0 0 0 0.25rem rgba(94, 234, 212, 0.25) !important;
                 }
 
+            .dawy-autocomplete {
+                position: absolute;
+                top: calc(100% + 4px);
+                left: 0;
+                right: 0;
+                z-index: 1050;
+                display: none;
+                max-height: 320px;
+                overflow-y: auto;
+                background: var(--dawy-surface);
+                border: 1px solid var(--dawy-border);
+                border-radius: 10px;
+                box-shadow: var(--dawy-shadow);
+            }
+
+            .dawy-autocomplete.show { display: block; }
+
+            .dawy-autocomplete-item {
+                display: flex;
+                justify-content: space-between;
+                gap: 12px;
+                width: 100%;
+                padding: 10px 14px;
+                border: 0;
+                border-bottom: 1px solid var(--dawy-border);
+                background: transparent;
+                color: var(--dawy-text);
+                text-align: inherit;
+                cursor: pointer;
+            }
+
+            .dawy-autocomplete-item:hover,
+            .dawy-autocomplete-item.active {
+                background: var(--dawy-teal-light);
+                color: var(--dawy-teal);
+            }
+
+            .dawy-autocomplete-type {
+                color: var(--dawy-muted);
+                font-size: 0.78rem;
+                white-space: nowrap;
+            }
+
             /* ---------- Support centre ---------- */
             .dawy-support-hero {
                 background: linear-gradient(115deg, var(--dawy-teal-light) 0%, var(--dawy-surface) 70%);
@@ -623,6 +666,118 @@
                 var next = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
                 applyTheme(next);
                 try { localStorage.setItem('dawy-theme', next); } catch (e) { }
+            });
+        })();
+    </script>
+    <script>
+            var inputs = document.querySelectorAll('input[name="search"], input[name="q"], input[type="search"]');
+            var suggestionUrl = '@Url.Content("~/Search/Suggestions")';
+
+            inputs.forEach(function (input) {
+                if (input.type === 'hidden') return;
+
+                input.setAttribute('autocomplete', 'off');
+                var wrapper = input.parentElement;
+                if (!wrapper) return;
+                wrapper.style.position = 'relative';
+
+                var box = document.createElement('div');
+                box.className = 'dawy-autocomplete';
+                wrapper.appendChild(box);
+
+                var timer;
+                var activeIndex = -1;
+
+                function closeSuggestions() {
+                    box.classList.remove('show');
+                    box.innerHTML = '';
+                    activeIndex = -1;
+                }
+
+                function renderSuggestions(items) {
+                    box.innerHTML = '';
+                    activeIndex = -1;
+                    if (!items.length) {
+                        closeSuggestions();
+                        return;
+                    }
+
+                    items.forEach(function (item) {
+                        var option = document.createElement('button');
+                        option.type = 'button';
+                        option.className = 'dawy-autocomplete-item';
+                        option.innerHTML = '<span></span><span class="dawy-autocomplete-type"></span>';
+                        option.firstElementChild.textContent = item.text;
+                        option.lastElementChild.textContent = item.type;
+                        option.addEventListener('mousedown', function (event) {
+                            event.preventDefault();
+                            input.value = item.text;
+                            closeSuggestions();
+                            var form = input.closest('form');
+                            if (form) form.submit();
+                        });
+                        box.appendChild(option);
+                    });
+                    box.classList.add('show');
+                }
+
+                input.addEventListener('input', function () {
+                    clearTimeout(timer);
+                    var term = input.value.trim();
+                    if (term.length < 2) {
+                        closeSuggestions();
+                        return;
+                    }
+
+                    timer = setTimeout(function () {
+                        fetch(suggestionUrl + '?term=' + encodeURIComponent(term), { headers: { 'Accept': 'application/json' } })
+                            .then(function (response) {
+                                if (!response.ok) throw new Error('Search suggestions request failed');
+                                return response.json();
+                            })
+                            .then(renderSuggestions)
+                            .catch(function () {
+                                // Keep the autocomplete usable even during a temporary API/database failure.
+                                var localItems = Array.from(document.querySelectorAll('[data-search-suggestion]'))
+                                    .map(function (element) {
+                                        return { text: element.getAttribute('data-search-suggestion'), type: 'اقتراح' };
+                                    })
+                                    .filter(function (item) {
+                                        return item.text && item.text.toLowerCase().indexOf(term.toLowerCase()) >= 0;
+                                    })
+                                    .slice(0, 8);
+                                renderSuggestions(localItems);
+                            });
+                    }, 180);
+                });
+
+                input.addEventListener('keydown', function (event) {
+                    var options = box.querySelectorAll('.dawy-autocomplete-item');
+                    if (!box.classList.contains('show') || !options.length) return;
+                    if (event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        activeIndex = Math.min(activeIndex + 1, options.length - 1);
+                    } else if (event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        activeIndex = Math.max(activeIndex - 1, 0);
+                    } else if (event.key === 'Escape') {
+                        closeSuggestions();
+                        return;
+                    } else if (event.key === 'Enter' && activeIndex >= 0) {
+                        event.preventDefault();
+                        options[activeIndex].dispatchEvent(new MouseEvent('mousedown'));
+                        return;
+                    } else {
+                        return;
+                    }
+                    options.forEach(function (option, index) {
+                        option.classList.toggle('active', index === activeIndex);
+                    });
+                });
+
+                input.addEventListener('blur', function () {
+                    setTimeout(closeSuggestions, 150);
+                });
             });
         })();
     </script>
