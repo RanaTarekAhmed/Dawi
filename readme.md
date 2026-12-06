@@ -1,7 +1,8 @@
 # 💊 Dawy — Surplus Medicine Donation & Pharmacy Inspection Platform
 
 > **Dawy** is a full-stack **ASP.NET Core MVC (.NET 10)** web application designed to reduce pharmaceutical waste by connecting individuals who have valid surplus medicines with patients in need — safely mediated through a network of **verified partner pharmacies** and overseen by system administrators.
-![Uploading image.png…]()
+<img width="1470" height="763" alt="image" src="https://github.com/user-attachments/assets/d5270f4d-de5a-42af-9b77-7a819fbd1b9c" />
+
 
 ---
 
