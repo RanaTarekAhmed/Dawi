@@ -315,7 +315,7 @@ Existing users (created before this feature) were backfilled to `EmailConfirmed 
 "Otp": { "Secret": "a-long-random-secret-string" }
 ```
 
-> **Never commit real credentials.** `appsettings.json` ships with empty SMTP and OTP values. Locally use `dotnet user-secrets`; in Production use the MonsterASP.NET environment variables (`Email__Smtp__Password`, `Otp__Secret`). If SMTP or the OTP secret is missing in Production, the app refuses to start instead of silently sending nothing or invalidating codes on every restart.
+> **Never commit real credentials.** `appsettings.json` ships with empty SMTP and OTP values. Locally use `dotnet user-secrets`; in Production use the MonsterASP.NET environment variables (`Email__Smtp__Password`, `Otp__Secret`). If SMTP is missing in Production, the site still starts but shows a clear error when it tries to send a verification code. If `Otp:Secret` is missing, a temporary secret is generated and pending codes become invalid after a restart, so it should always be configured.
 
 ### Development fallback
 

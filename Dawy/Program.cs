@@ -81,6 +81,7 @@ namespace Dawi
                 && !string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Password"]);
 
             var useConsoleEmail = false;
+            var emailNotConfigured = false;
 
             if (emailProvider.Equals("Console", StringComparison.OrdinalIgnoreCase))
             {
@@ -93,11 +94,17 @@ namespace Dawi
             {
                 if (!smtpConfigured)
                 {
-                    if (!builder.Environment.IsDevelopment())
-                        throw new InvalidOperationException("SMTP غير مهيأ. املأ Email:Smtp:Host وUserName وPassword قبل التشغيل في الإنتاج.");
-
-                    // في التطوير: نطبع الكود في اللوج ونعرضه في الصفحة بدل تعطيل التسجيل.
-                    useConsoleEmail = true;
+                    if (builder.Environment.IsDevelopment())
+                    {
+                        // في التطوير: نطبع الكود في اللوج ونعرضه في الصفحة بدل تعطيل التسجيل.
+                        useConsoleEmail = true;
+                    }
+                    else
+                    {
+                        // لا نوقف الموقع بالكامل بسبب إعداد بريد ناقص.
+                        // نسجّل تحذيرًا ونرجع خطأ واضحًا فقط عند محاولة إرسال كود التحقق.
+                        emailNotConfigured = true;
+                    }
                 }
             }
             else
@@ -107,16 +114,10 @@ namespace Dawi
 
             if (useConsoleEmail)
                 builder.Services.AddScoped<IEmailSender, ConsoleEmailSender>();
+            else if (emailNotConfigured)
+                builder.Services.AddScoped<IEmailSender, UnconfiguredEmailSender>();
             else
                 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
-
-            if (!builder.Environment.IsDevelopment() &&
-                string.IsNullOrWhiteSpace(builder.Configuration["Otp:Secret"]))
-            {
-                throw new InvalidOperationException(
-                    "Otp:Secret is not configured. Set the Otp__Secret environment variable to a long random string " +
-                    "so verification codes stay valid across application restarts.");
-            }
 
             builder.Services.AddScoped<OtpService>();
 
@@ -162,6 +163,21 @@ namespace Dawi
             {
                 app.Logger.LogWarning(
                     "OTP email is using the Console provider. Configure Email:Smtp:Host/UserName/Password to send real emails.");
+            }
+
+            if (emailNotConfigured)
+            {
+                app.Logger.LogWarning(
+                    "SMTP is not configured. The site will start, but sending verification emails will fail. " +
+                    "Set Email__Smtp__Host, Email__Smtp__UserName, Email__Smtp__Password and Email__From, then restart the application.");
+            }
+
+            if (!builder.Environment.IsDevelopment() &&
+                string.IsNullOrWhiteSpace(builder.Configuration["Otp:Secret"]))
+            {
+                app.Logger.LogWarning(
+                    "Otp:Secret is not configured. A temporary secret is generated at startup, so pending " +
+                    "verification codes become invalid after a restart. Set the Otp__Secret environment variable.");
             }
 
             if (!googleEnabled)
