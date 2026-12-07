@@ -115,7 +115,7 @@ namespace Dawi.Controllers
             if (!ModelState.IsValid)
                 return View(model);
             var requstedRole = model.Role?.Trim() ?? string.Empty;
-            if (string.Equals(requstedRole,Roles.Admin, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(requstedRole, Roles.Admin, StringComparison.OrdinalIgnoreCase))
             {
                 ModelState.AddModelError(nameof(model.Role), "لا يمكن إنشاء حساب مدير من صفحة التسجيل.");
                 return View(model);

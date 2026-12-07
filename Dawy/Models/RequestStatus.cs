@@ -8,7 +8,7 @@ namespace Dawi.Models
         public const string Cancelled = "Cancelled";
         public const string Collected = "Collected";   // اتسلم فعليًا (CollectedAt)
 
-   
+
     }
 }
 

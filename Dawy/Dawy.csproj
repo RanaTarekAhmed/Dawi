@@ -4,9 +4,15 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-	  <NuGetAudit>false</NuGetAudit>
+    <RollForward>LatestMinor</RollForward>
+    <NuGetAudit>false</NuGetAudit>
     <UserSecretsId>5115dfeb-4923-431f-934e-e00aebc8286b</UserSecretsId>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Local-only configuration must never be published to the hosting server. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="MailKit" Version="4.18.2" />

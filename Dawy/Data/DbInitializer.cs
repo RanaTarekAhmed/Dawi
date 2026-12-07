@@ -9,16 +9,176 @@ namespace Dawi.Data
         public static void Initialize(IServiceProvider serviceProvider)
         {
             using var scope = serviceProvider.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<DawiContext>();
-            var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
+            var services = scope.ServiceProvider;
+
+            var context = services.GetRequiredService<DawiContext>();
+            var configuration = services.GetRequiredService<IConfiguration>();
+            var environment = services.GetRequiredService<IWebHostEnvironment>();
+            var passwordHasher = services.GetRequiredService<IPasswordHasher<User>>();
+            var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("Dawi.Data.DbInitializer");
 
             context.Database.Migrate();
 
-            if (!context.Users.Any(u => u.Email == "admin@dawi.com"))
+            SeedAdmin(context, passwordHasher, configuration, logger);
+
+            // Demo data is only created for local development and only when explicitly enabled.
+            // It must never run on production because the demo accounts use well-known passwords.
+            if (environment.IsDevelopment() && configuration.GetValue<bool>("SeedDemoData"))
             {
-                context.Users.Add(CreateUser(passwordHasher, "مدير داوي", "admin@dawi.com", "01000000000", "00000000000000", Roles.Admin, "Admin@123"));
+                SeedDemoData(context, passwordHasher, logger);
             }
 
+            // Idempotent data fixes for databases upgraded from earlier versions.
+            BackfillLegacyData(context);
+        }
+
+        private static void BackfillLegacyData(DawiContext context)
+        {
+            var pharmaciesNeedingGov = context.Pharmacies
+                .Where(p => p.Governorate == string.Empty)
+                .ToList();
+            foreach (var pharmacy in pharmaciesNeedingGov)
+            {
+                pharmacy.Governorate = EgyptianGovernorates.IsValid(pharmacy.City)
+                    ? pharmacy.City.Trim()
+                    : "القاهرة";
+            }
+
+            var productsNeedingMigration = context.Products
+                .Include(p => p.Pharmacy)
+                .Where(p => p.Governorate == string.Empty
+                         || (p.ListingFlow == ListingFlows.DirectC2C && p.ShippingFee > 0m))
+                .ToList();
+            foreach (var product in productsNeedingMigration)
+            {
+                if (string.IsNullOrWhiteSpace(product.Governorate))
+                {
+                    product.Governorate = product.Pharmacy != null && !string.IsNullOrWhiteSpace(product.Pharmacy.Governorate)
+                        ? product.Pharmacy.Governorate
+                        : "القاهرة";
+                }
+
+                if (product.ListingFlow == ListingFlows.DirectC2C &&
+                    product.ShippingFee > 0m &&
+                    product.OriginalPharmacyPrice > 0m)
+                {
+                    product.ShippingFee = 0m;
+                    product.PlatformFee = product.SellerPrice > 0m
+                        ? Math.Round(product.OriginalPharmacyPrice * 0.05m, 2, MidpointRounding.AwayFromZero)
+                        : 0m;
+                    product.FinalBeneficiaryPrice = product.SellerPrice > 0m
+                        ? Math.Round(product.SellerPrice + product.PlatformFee, 2, MidpointRounding.AwayFromZero)
+                        : 0m;
+                }
+            }
+
+            if (pharmaciesNeedingGov.Count > 0 || productsNeedingMigration.Count > 0)
+            {
+                context.SaveChanges();
+            }
+        }
+
+        /// <summary>
+        /// Creates the administrator from server-side configuration (Admin:Email / Admin:Password).
+        /// The credentials are never stored in the repository; on the hosting panel they are
+        /// provided as Admin__Email and Admin__Password environment variables.
+        /// </summary>
+        private static void SeedAdmin(
+            DawiContext context,
+            IPasswordHasher<User> passwordHasher,
+            IConfiguration configuration,
+            ILogger logger)
+        {
+            var email = configuration["Admin:Email"]?.Trim();
+            var password = configuration["Admin:Password"];
+
+            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+            {
+                logger.LogWarning(
+                    "Admin account was not seeded. Configure Admin:Email and Admin:Password " +
+                    "(Admin__Email and Admin__Password environment variables) to create the administrator.");
+                return;
+            }
+
+            if (!email.Contains('@'))
+            {
+                logger.LogError("Admin:Email '{Email}' is not a valid email address. Admin account was not seeded.", email);
+                return;
+            }
+
+            if (password.Length < 8)
+            {
+                logger.LogError("Admin:Password must be at least 8 characters. Admin account was not seeded.");
+                return;
+            }
+
+            var existing = context.Users.FirstOrDefault(u => u.Email == email);
+            if (existing == null)
+            {
+                var nationalId = configuration["Admin:NationalId"]?.Trim();
+                if (string.IsNullOrWhiteSpace(nationalId) ||
+                    nationalId.Length != 14 ||
+                    !nationalId.All(char.IsDigit))
+                {
+                    nationalId = "00000000000000";
+                }
+
+                var admin = CreateUser(
+                    passwordHasher,
+                    configuration["Admin:FullName"]?.Trim() is { Length: > 0 } fullName ? fullName : "مدير داوي",
+                    email,
+                    configuration["Admin:PhoneNumber"]?.Trim() ?? "01000000000",
+                    nationalId,
+                    Roles.Admin,
+                    password);
+
+                context.Users.Add(admin);
+                context.SaveChanges();
+
+                logger.LogInformation("Administrator account '{Email}' was created.", email);
+                return;
+            }
+
+            var changed = false;
+
+            if (existing.Role != Roles.Admin)
+            {
+                existing.Role = Roles.Admin;
+                changed = true;
+            }
+
+            if (!existing.IsActive)
+            {
+                existing.IsActive = true;
+                changed = true;
+            }
+
+            if (!existing.EmailConfirmed)
+            {
+                existing.EmailConfirmed = true;
+                changed = true;
+            }
+
+            // Optional: keep the password in sync with the hosting environment.
+            // Enable Admin__SyncPasswordOnStartup=true only while (re)setting the password.
+            if (configuration.GetValue<bool>("Admin:SyncPasswordOnStartup"))
+            {
+                existing.PasswordHash = passwordHasher.HashPassword(existing, password);
+                changed = true;
+            }
+
+            if (changed)
+            {
+                context.SaveChanges();
+                logger.LogInformation("Administrator account '{Email}' was updated from server configuration.", email);
+            }
+        }
+
+        private static void SeedDemoData(
+            DawiContext context,
+            IPasswordHasher<User> passwordHasher,
+            ILogger logger)
+        {
             if (!context.Users.Any(u => u.Email == "donor.demo@dawi.com"))
             {
                 context.Users.Add(CreateUser(passwordHasher, "متبرع تجريبي", "donor.demo@dawi.com", "01000000001", "11111111111111", Roles.Donor, "Demo@123"));
@@ -267,45 +427,7 @@ namespace Dawi.Data
 
             context.SaveChanges();
 
-            // Idempotent backfill for databases migrated from earlier versions
-            var pharmaciesNeedingGov = context.Pharmacies
-                .Where(p => p.Governorate == string.Empty)
-                .ToList();
-            foreach (var ph in pharmaciesNeedingGov)
-            {
-                ph.Governorate = EgyptianGovernorates.IsValid(ph.City) ? ph.City.Trim() : "القاهرة";
-            }
-
-            var productsNeedingMigration = context.Products
-                .Include(p => p.Pharmacy)
-                .Where(p => p.Governorate == string.Empty
-                         || (p.ListingFlow == ListingFlows.DirectC2C && p.ShippingFee > 0m))
-                .ToList();
-            foreach (var prod in productsNeedingMigration)
-            {
-                if (string.IsNullOrWhiteSpace(prod.Governorate))
-                {
-                    prod.Governorate = prod.Pharmacy != null && !string.IsNullOrWhiteSpace(prod.Pharmacy.Governorate)
-                        ? prod.Pharmacy.Governorate
-                        : "القاهرة";
-                }
-
-                if (prod.ListingFlow == ListingFlows.DirectC2C && prod.ShippingFee > 0m && prod.OriginalPharmacyPrice > 0m)
-                {
-                    prod.ShippingFee = 0m;
-                    prod.PlatformFee = prod.SellerPrice > 0m
-                        ? Math.Round(prod.OriginalPharmacyPrice * 0.05m, 2, MidpointRounding.AwayFromZero)
-                        : 0m;
-                    prod.FinalBeneficiaryPrice = prod.SellerPrice > 0m
-                        ? Math.Round(prod.SellerPrice + prod.PlatformFee, 2, MidpointRounding.AwayFromZero)
-                        : 0m;
-                }
-            }
-
-            if (pharmaciesNeedingGov.Count > 0 || productsNeedingMigration.Count > 0)
-            {
-                context.SaveChanges();
-            }
+            logger.LogInformation("Demo data seeding is enabled (SeedDemoData=true) in the Development environment.");
         }
 
         private static User CreateUser(IPasswordHasher<User> passwordHasher, string fullName, string email,

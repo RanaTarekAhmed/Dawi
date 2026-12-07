@@ -14,7 +14,7 @@ namespace Dawi.Models
 
 
         [RegularExpression(@"^\d{14}$", ErrorMessage = "الرقم القومي لازم يكون 14 رقم")]
-        public string NationalId { get; set; } = string.Empty;  
+        public string NationalId { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }
         public bool IsActive { get; set; } = true;
 

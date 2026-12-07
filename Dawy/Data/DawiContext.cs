@@ -183,7 +183,7 @@ namespace Dawi.Data
                 entity.HasIndex(p => new { p.TargetAudience, p.Category });
                 entity.HasIndex(p => p.ListingFlow);
                 entity.Property(p => p.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
-               
+
 
                 // المتبرع -> المنتجات اللي تبرع بيها
                 entity.HasOne(p => p.Donor)

@@ -64,12 +64,13 @@ Dawy/
 ├── Views/             # Arabic RTL Razor Views organized by module
 ├── wwwroot/           # Static assets (CSS, JS, Images, Uploaded Products & Prescriptions)
 ├── Program.cs         # Service registration, middleware pipeline, and DB seeding
-└── appsettings.json   # Database connection string configuration
+├── appsettings.json   # Non-secret defaults only (secrets come from env vars / user-secrets)
+└── .gitignore         # Excludes build output, IDE files, runtime uploads, and local secrets
 ```
 
 ---
 
-## 🚀 Getting Started
+## 🚀 Getting Started (Local Development)
 
 1. **Clone the repository:**
    ```bash
@@ -77,17 +78,125 @@ Dawy/
    cd Dawi/Dawy
    ```
 2. **Configure the database connection:**
-   Open `appsettings.json` and set `ConnectionStrings:DefaultConnection` to match your local SQL Server instance.
-3. **Run the application:**
+   `appsettings.json` intentionally contains **no connection string**. For local development, edit the generic value in
+   `appsettings.Development.json` to match your SQL Server instance, or keep it out of the file entirely:
+   ```bash
+   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=YOUR_SERVER;Database=DawyDb;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=True;"
+   ```
+3. **Configure the administrator (local only):**
+   Admin credentials are never hard-coded. Set them with user-secrets:
+   ```bash
+   dotnet user-secrets set "Admin:Email" "you@example.com"
+   dotnet user-secrets set "Admin:Password" "A-Strong-Password"
+   ```
+4. **Run the application:**
    Open `Dawy.slnx` in Visual Studio and press `F5` (or run `dotnet run`).
-   `DbInitializer` automatically applies pending EF Core migrations and seeds the following demo accounts:
+   `DbInitializer` automatically applies pending EF Core migrations and creates the administrator from the configured
+   `Admin:Email` / `Admin:Password`.
+
+   When `ASPNETCORE_ENVIRONMENT=Development` **and** `SeedDemoData=true`, the following demo accounts are also created:
 
 | Role | Email | Password |
 | :--- | :--- | :--- |
-| **Admin** | `admin@dawi.com` | `Admin@123` |
 | **Pharmacist** | `pharmacist.demo@dawi.com` | `Demo@123` |
 | **Donor** | `donor.demo@dawi.com` | `Demo@123` |
 | **Beneficiary** | `beneficiary.demo@dawi.com` | `Demo@123` |
+
+> Demo data is disabled by default and must never be enabled in Production.
+
+---
+
+## ☁️ Deployment on MonsterASP.NET
+
+MonsterASP.NET supports **.NET 10**, **SQL Server 2025**, Web Deploy, FTP/SFTP, ZIP deploy, and WebSockets/SignalR.
+All secrets (connection string, admin credentials, SMTP password, OTP secret) are supplied through the hosting
+control panel, **not** through files in this repository.
+
+### 1) Create the website and database
+
+1. Create a website in the MonsterASP.NET Control Panel (free plan is enough to start).
+2. Create an **MSSQL** database on the same plan as the website.
+3. Open **Databases → your database → Users → Connection string** and copy the **Local access** connection string.
+   The local string is the one the hosted website must use (the remote string is for your PC only).
+
+### 2) Add environment variables
+
+In the Control Panel open **Websites → your website → Scripting → Environment variables** and add:
+
+| Name | Value / notes |
+| :--- | :--- |
+| `ASPNETCORE_ENVIRONMENT` | `Production` |
+| `ConnectionStrings__DefaultConnection` | The **Local access** MSSQL connection string from step 1 |
+| `Admin__Email` | The administrator email address |
+| `Admin__Password` | A strong password (minimum 8 characters) |
+| `Admin__FullName` | Optional — defaults to `مدير داوي` |
+| `Admin__PhoneNumber` | Optional — defaults to `01000000000` |
+| `Admin__NationalId` | Optional — must be a unique 14-digit value if provided |
+| `Admin__SyncPasswordOnStartup` | Optional — set to `true` only while resetting the admin password |
+| `Otp__Secret` | A long random string used to hash email OTP codes |
+| `Email__Provider` | `Smtp` |
+| `Email__From` | The sender address, for example `noreply@yourdomain.com` |
+| `Email__Smtp__Host` | SMTP server host |
+| `Email__Smtp__Port` | `587` (STARTTLS) or `465` (SSL/TLS) |
+| `Email__Smtp__UserName` | SMTP login |
+| `Email__Smtp__Password` | SMTP password / app password |
+| `Email__Smtp__EnableSsl` | `true` |
+| `DataProtection__KeysPath` | `..\private\keys` |
+
+Optional integrations (only if you use them):
+
+| Name | Notes |
+| :--- | :--- |
+| `Authentication__Google__ClientId` / `Authentication__Google__ClientSecret` | Enables the Google sign-in button |
+| `EmailJs__PublicKey`, `EmailJs__ServiceId`, `EmailJs__TemplateId`, `EmailJs__AdminEmail` | Enables browser-side complaint/suggestion emails |
+| `SeedDemoData` | Keep `false` (or omit) in Production |
+
+After adding or changing a variable, click **Restart application**.
+
+### 3) Administrator email and password (server-only)
+
+The admin account is created **on the first application start** from `Admin__Email` and `Admin__Password`.
+The password is stored in the database as a salted hash — the plain password is never stored in the repository or
+in the database.
+
+- To change the admin password later, update `Admin__Password` in the Control Panel, set
+  `Admin__SyncPasswordOnStartup=true`, restart the app once, then set `Admin__SyncPasswordOnStartup=false`.
+- If `Admin__Email` / `Admin__Password` are missing, the application still runs but logs a warning and does not create
+  an admin account.
+- The old hard-coded `admin@dawi.com` account and the demo accounts are no longer created in Production.
+- **Upgrading an existing database:** the old `admin@dawi.com` / demo rows may still exist. Delete or deactivate them
+  in SQL Server before going live.
+
+### 4) Publish
+
+**Option A — Visual Studio (recommended):**
+
+1. In the Control Panel open **Websites → your website → Deploy** and enable **WebDeploy**.
+2. Download the `.publishSettings` file.
+3. In Visual Studio right-click the `Dawy` project → **Publish** → **Import profile** → select the downloaded file → **Publish**.
+   Web Deploy uploads only changed files and restarts the site automatically.
+
+**Option B — FTP / ZIP:**
+
+```bash
+dotnet publish Dawy/Dawy.csproj -c Release -o ./publish
+```
+
+Upload the **contents** of `./publish` (not the folder itself) to the website root over FTP/SFTP or as a ZIP.
+`appsettings.Development.json` is excluded from publish automatically.
+
+### 5) First start and checks
+
+- `DbInitializer` applies pending EF Core migrations automatically. If your database user cannot create tables, apply
+  the migrations manually with `dotnet ef database update` using the database's **remote** connection string.
+- Sign in with the admin email/password configured in step 2.
+- Allow write access to `wwwroot/uploads` so prescriptions, complaints, and pharmacy documents can be saved.
+- SignalR works over WebSockets and needs no extra configuration on MonsterASP.NET.
+- Data Protection keys are persisted under `private/keys` so users stay signed in across restarts.
+- Check **Control Panel → Monitoring → Application logs** if the site shows HTTP 500.
+
+> **Never** put real passwords, SMTP keys, connection strings, or the OTP secret in `appsettings.json`.
+> Use the Control Panel environment variables (or `dotnet user-secrets` locally) instead.
 
 ---
 
@@ -120,7 +229,11 @@ EmailJS sends mail **from the browser** after the record is saved in SQL Server.
 2. Add an email service connected to **`dawiadmin@gmail.com`** (for example, a Gmail service).
 3. Create templates for complaints, suggestions, and admin replies (one shared template also works).
 
-### 2. Fill `appsettings.json`
+### 2. Fill the configuration
+
+Locally, fill the `EmailJs` section in `appsettings.Development.json` (or user-secrets). On MonsterASP.NET use the
+environment variables `EmailJs__PublicKey`, `EmailJs__ServiceId`, `EmailJs__TemplateId`,
+`EmailJs__ComplaintTemplateId`, `EmailJs__SuggestionTemplateId`, `EmailJs__ReplyTemplateId`, and `EmailJs__AdminEmail`.
 
 ```json
 "EmailJs": {
@@ -136,7 +249,7 @@ EmailJS sends mail **from the browser** after the record is saved in SQL Server.
 
 - `PublicKey` and `ServiceId` are public and safe to ship to the browser.
 - `TemplateId` is used when a specific template ID is empty.
-- Leave the section empty to keep the offline fallback behavior.
+- Leave the section empty to keep the offline fallback behavior. The repository ships it empty.
 
 ### 3. Template variables
 
@@ -183,7 +296,8 @@ Existing users (created before this feature) were backfilled to `EmailConfirmed 
 
 1. Enable 2-Step Verification on your Google account.
 2. Generate a **16-character App Password** at <https://myaccount.google.com/apppasswords> (this is not your normal Gmail password).
-3. Configure `appsettings.json` (or use `dotnet user-secrets` locally — see the note below):
+3. Configure it locally through `dotnet user-secrets` (or `appsettings.Development.json`), and on the server through
+   environment variables (`Email__Smtp__Host`, `Email__Smtp__UserName`, `Email__Smtp__Password`, `Otp__Secret`, …):
 
 ```json
 "Email": {
@@ -201,7 +315,7 @@ Existing users (created before this feature) were backfilled to `EmailConfirmed 
 "Otp": { "Secret": "a-long-random-secret-string" }
 ```
 
-> **Never commit real credentials.** On this machine the working Gmail values are stored in `dotnet user-secrets` (loaded automatically in Development). For deployment, use environment variables or a secret manager for `Email:Smtp:Password` and `Otp:Secret`. If SMTP is missing in Production, the app refuses to start instead of silently sending nothing.
+> **Never commit real credentials.** `appsettings.json` ships with empty SMTP and OTP values. Locally use `dotnet user-secrets`; in Production use the MonsterASP.NET environment variables (`Email__Smtp__Password`, `Otp__Secret`). If SMTP or the OTP secret is missing in Production, the app refuses to start instead of silently sending nothing or invalidating codes on every restart.
 
 ### Development fallback
 

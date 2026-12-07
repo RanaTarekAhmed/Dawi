@@ -14,20 +14,17 @@ namespace Dawi.Controllers
     {
         private readonly DawiContext _context;
         private readonly IWebHostEnvironment _environment;
-        private readonly IPrescriptionReaderService _prescriptionReaderService;
         private readonly IPricingCalculator _pricingCalculator;
         private readonly INotificationService _notificationService;
 
         public RequestController(
             DawiContext context,
             IWebHostEnvironment environment,
-            IPrescriptionReaderService prescriptionReaderService,
             IPricingCalculator pricingCalculator,
             INotificationService notificationService)
         {
             _context = context;
             _environment = environment;
-            _prescriptionReaderService = prescriptionReaderService;
             _pricingCalculator = pricingCalculator;
             _notificationService = notificationService;
         }
@@ -197,9 +194,6 @@ namespace Dawi.Controllers
                 }
 
                 model.PrescriptionImageUrl = $"/uploads/prescriptions/{fileName}";
-
-                // Future AI OCR hook invocation
-                _ = await _prescriptionReaderService.ReadPrescriptionAsync(model.PrescriptionImageUrl);
             }
 
             var orderPricing = _pricingCalculator.CalculateOrderTotal(

@@ -1,0 +1,75 @@
+# -------------------------
+# Build output
+# -------------------------
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+publish/
+artifacts/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# -------------------------
+# IDEs
+# -------------------------
+.vs/
+.vscode/
+.idea/
+*.rsuser
+*.sln.iml
+*.swp
+
+# -------------------------
+# Test / coverage output
+# -------------------------
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.trx
+*.coverage
+coverage*/
+coverage.*
+TestResults/
+
+# -------------------------
+# NuGet
+# -------------------------
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+project.lock.json
+project.fragment.lock.json
+
+# -------------------------
+# Secrets & local overrides
+# -------------------------
+appsettings.*.local.json
+private/
+App_Data/
+*.pfx
+*.p12
+*.key
+*.pem
+
+# -------------------------
+# Runtime uploads (user data - never commit)
+# -------------------------
+Dawy/wwwroot/uploads/*
+!Dawy/wwwroot/uploads/.gitkeep
+Dawy/wwwroot/[Ii]mages/products/*
+!Dawy/wwwroot/[Ii]mages/products/.gitkeep
+
+# -------------------------
+# OS files
+# -------------------------
+.DS_Store
+Thumbs.db
+desktop.ini

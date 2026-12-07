@@ -50,10 +50,9 @@ namespace Dawi.Controllers
                     .Concat(categories)
                     .Take(10));
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 // Search must still suggest known categories if the database is unavailable.
-                _ = ex;
                 return Json(categories.Cast<object>().Take(10));
             }
         }

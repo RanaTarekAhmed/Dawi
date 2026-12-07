@@ -136,9 +136,9 @@ namespace Dawi.Controllers
                 var term = search.Trim();
                 query = query.Where(p =>
                     p.PharmacyName.Contains(term) ||
-                    p.City.Contains(term)) ;
+                    p.City.Contains(term));
 
-                   
+
             }
 
             var pharmacies = await query
@@ -151,7 +151,7 @@ namespace Dawi.Controllers
 
             return View(pharmacies);
         }
-        
+
 
         [HttpPost]
         [ValidateAntiForgeryToken]
@@ -272,7 +272,7 @@ namespace Dawi.Controllers
             return RedirectToAction(nameof(Pharmacies));
         }
 
-            [HttpGet]
+        [HttpGet]
         public async Task<IActionResult> Products(string? status = null, string? search = null)
         {
             var query = _context.Products.AsNoTracking().Include(p => p.Donor).Include(p => p.Pharmacy).AsQueryable();
@@ -291,8 +291,8 @@ namespace Dawi.Controllers
             ViewBag.Search = search;
 
             return View(products);
-        
-    }
+
+        }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
@@ -605,10 +605,10 @@ namespace Dawi.Controllers
         private Task WriteAuditAsync(string action, string entityName, int entityId, string? details) =>
             _context.AuditLogs.AddAsync(new AuditLog
             {
-                UserId = CurrentUserId, 
-                Action = action, 
+                UserId = CurrentUserId,
+                Action = action,
                 EntityName = entityName,
-                EntityId = entityId.ToString(), 
+                EntityId = entityId.ToString(),
                 Details = details,
                 CreatedAt = DateTime.UtcNow
             }).AsTask();

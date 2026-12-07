@@ -4,6 +4,7 @@ using Dawi.Models;
 using Dawi.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -23,8 +24,44 @@ namespace Dawi
             builder.Services.AddSingleton<IUserIdProvider, NameIdentifierUserIdProvider>();
             builder.Services.AddScoped<INotificationService, NotificationService>();
 
-            builder.Services.AddDbContext<DawiContext>(options =>
-                options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+            var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                throw new InvalidOperationException(
+                    "ConnectionStrings:DefaultConnection is not configured. " +
+                    "Set the ConnectionStrings__DefaultConnection environment variable on the server " +
+                    "or add the connection string to appsettings.Development.json for local development.");
+            }
+
+            builder.Services.AddDbContext<DawiContext>(options => options.UseSqlServer(connectionString));
+
+            // Data Protection keys must be persisted outside the application pool profile.
+            // On MonsterASP.NET set DataProtection__KeysPath to ..\private\keys.
+            var configuredKeysPath = builder.Configuration["DataProtection:KeysPath"];
+            var keysPath = string.IsNullOrWhiteSpace(configuredKeysPath)
+                ? builder.Environment.IsDevelopment()
+                    ? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys")
+                    : Path.Combine(builder.Environment.ContentRootPath, "..", "private", "keys")
+                : Path.IsPathRooted(configuredKeysPath)
+                    ? configuredKeysPath
+                    : Path.Combine(builder.Environment.ContentRootPath, configuredKeysPath);
+
+            try
+            {
+                Directory.CreateDirectory(keysPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Shared hosting may not allow the configured folder. Fall back to a writable app folder
+                // instead of failing to start (users will only need to sign in again after a restart).
+                keysPath = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys");
+                Directory.CreateDirectory(keysPath);
+            }
+
+            builder.Services.AddDataProtection()
+                .SetApplicationName("Dawy")
+                .PersistKeysToFileSystem(new DirectoryInfo(keysPath))
+                .SetDefaultKeyLifetime(TimeSpan.FromDays(90));
 
             // Password Hasher
             builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -32,10 +69,9 @@ namespace Dawi
             // EmailJS (public browser config)
             builder.Services.Configure<EmailJsOptions>(builder.Configuration.GetSection("EmailJs"));
 
-            // Dual-Flow Pricing Engine & AI Prescription Reader Stub
+            // Dual-Flow Pricing Engine
             builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection(PricingOptions.SectionName));
             builder.Services.AddSingleton<IPricingCalculator, PricingCalculator>();
-            builder.Services.AddScoped<IPrescriptionReaderService, StubPrescriptionReaderService>();
 
             // Email (OTP) — SMTP في الإنتاج، أو Console في التطوير عند عدم تهيئة SMTP.
             builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Email"));
@@ -73,6 +109,14 @@ namespace Dawi
                 builder.Services.AddScoped<IEmailSender, ConsoleEmailSender>();
             else
                 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+
+            if (!builder.Environment.IsDevelopment() &&
+                string.IsNullOrWhiteSpace(builder.Configuration["Otp:Secret"]))
+            {
+                throw new InvalidOperationException(
+                    "Otp:Secret is not configured. Set the Otp__Secret environment variable to a long random string " +
+                    "so verification codes stay valid across application restarts.");
+            }
 
             builder.Services.AddScoped<OtpService>();
 
