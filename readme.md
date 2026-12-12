@@ -130,7 +130,7 @@ In the Control Panel open **Websites → your website → Scripting → Environm
 | `ConnectionStrings__DefaultConnection` | The **Local access** MSSQL connection string from step 1 |
 | `Admin__Email` | The administrator email address |
 | `Admin__Password` | A strong password (minimum 8 characters) |
-| `Admin__FullName` | Optional — defaults to `مدير داوي` |
+| `Admin__FullName` | Optional 
 | `Admin__PhoneNumber` | Optional — defaults to `01000000000` |
 | `Admin__NationalId` | Optional — must be a unique 14-digit value if provided |
 | `Admin__SyncPasswordOnStartup` | Optional — set to `true` only while resetting the admin password |
