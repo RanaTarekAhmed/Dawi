@@ -15,6 +15,27 @@
     var token = tokenInput ? tokenInput.value : '';
     var hasLoadedDropdown = false;
 
+    // Routes whose content is kept live via SignalR-driven in-place refresh.
+    var LIVE_REFRESH_ROUTES = [
+        '/admin',
+        '/admin/products',
+        '/admin/pharmacies',
+        '/admin/aidrequests',
+        '/admin/finance',
+        '/inspection',
+        '/collection',
+        '/request/pharmacyrequests',
+        '/request/myrequests',
+        '/donation',
+        '/payment',
+        '/category'
+    ];
+    var LIVE_REFRESH_DEBOUNCE_MS = 600;
+    var refreshTimer = null;
+    var refreshInFlight = false;
+    var refreshQueued = false;
+    var refreshToastEl = null;
+
     function esc(s) {
         var d = document.createElement('div');
         d.textContent = s == null ? '' : String(s);
@@ -38,6 +59,263 @@
         var pad = function (n) { return n < 10 ? '0' + n : String(n); };
         return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) +
                ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    function normalizePath(path) {
+        var p = (path || '/').toLowerCase();
+        if (p.length > 1) p = p.replace(/\/+$/, '');
+        return p || '/';
+    }
+
+    function isLiveRefreshRoute() {
+        var path = normalizePath(window.location.pathname);
+        for (var i = 0; i < LIVE_REFRESH_ROUTES.length; i++) {
+            var route = LIVE_REFRESH_ROUTES[i];
+            if (path === route || path.indexOf(route + '/') === 0) return true;
+        }
+        return false;
+    }
+
+    function isUserEngaged() {
+        // Never overwrite a page while a dialog is open.
+        if (document.querySelector('.modal.show') || document.querySelector('.modal-backdrop.show')) {
+            return true;
+        }
+
+        var active = document.activeElement;
+        if (!active || active === document.body || active === document.documentElement) {
+            return false;
+        }
+
+        if (active.isContentEditable) return true;
+
+        var tag = (active.tagName || '').toUpperCase();
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return false;
+        return !!active.closest('form');
+    }
+
+    function getMainElement(root) {
+        if (!root || !root.querySelector) return null;
+        return root.querySelector('main[role="main"]') || root.querySelector('main');
+    }
+
+    function revealRefreshButton(toastEl) {
+        if (!toastEl) return;
+        var btn = toastEl.querySelector('.js-toast-refresh');
+        if (btn) btn.classList.remove('d-none');
+    }
+
+    function restoreScrollPosition(x, y) {
+        var docEl = document.documentElement;
+        var previousBehavior = docEl.style.scrollBehavior;
+        docEl.style.scrollBehavior = 'auto';
+
+        window.scrollTo(x, y);
+        requestAnimationFrame(function () {
+            window.scrollTo(x, y);
+            requestAnimationFrame(function () {
+                docEl.style.scrollBehavior = previousBehavior;
+            });
+        });
+    }
+
+    function initBootstrapComponents(root) {
+        if (!root || typeof bootstrap === 'undefined') return;
+
+        if (bootstrap.Tooltip) {
+            root.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+                if (!bootstrap.Tooltip.getInstance(el)) new bootstrap.Tooltip(el);
+            });
+        }
+
+        if (bootstrap.Popover) {
+            root.querySelectorAll('[data-bs-toggle="popover"]').forEach(function (el) {
+                if (!bootstrap.Popover.getInstance(el)) new bootstrap.Popover(el);
+            });
+        }
+    }
+
+    function reapplyValidation(root) {
+        try {
+            if (window.jQuery && window.jQuery.validator && window.jQuery.validator.unobtrusive) {
+                window.jQuery.validator.unobtrusive.parse(root);
+            }
+        } catch (e) { }
+    }
+
+    function collectPageScripts(doc) {
+        var anchor = doc.getElementById('dawyPageScriptsAnchor');
+        if (!anchor) return [];
+
+        var scripts = doc.querySelectorAll('script');
+        var pageScripts = [];
+        for (var i = 0; i < scripts.length; i++) {
+            // Node.DOCUMENT_POSITION_FOLLOWING === 4
+            if (anchor.compareDocumentPosition(scripts[i]) & 4) {
+                pageScripts.push(scripts[i]);
+            }
+        }
+        return pageScripts;
+    }
+
+    function replayPageScripts(nextDoc) {
+        var scripts = collectPageScripts(nextDoc);
+        if (!scripts.length) return;
+
+        // Drop previously replayed inline scripts so the DOM does not grow on
+        // every refresh. Their side effects (listeners on the old markup) went
+        // away with the swapped <main>.
+        document.querySelectorAll('script[data-dawy-replayed="1"]').forEach(function (el) {
+            el.remove();
+        });
+
+        scripts.forEach(function (source) {
+            // External libraries were already loaded on the initial page load.
+            if (source.getAttribute('src')) return;
+
+            var script = document.createElement('script');
+            script.setAttribute('data-dawy-replayed', '1');
+            for (var i = 0; i < source.attributes.length; i++) {
+                var attr = source.attributes[i];
+                script.setAttribute(attr.name, attr.value);
+            }
+            script.text = source.text;
+            document.body.appendChild(script);
+        });
+    }
+
+    function performLiveRefresh(force) {
+        return new Promise(function (resolve) {
+            var currentMain = getMainElement(document);
+            if (!currentMain) {
+                resolve(false);
+                return;
+            }
+
+            if (!force && (!isLiveRefreshRoute() || isUserEngaged())) {
+                resolve(false);
+                return;
+            }
+
+            var href = window.location.href;
+            var scrollX = window.pageXOffset || document.documentElement.scrollLeft || 0;
+            var scrollY = window.pageYOffset || document.documentElement.scrollTop || 0;
+
+            fetch(href, {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'text/html'
+                }
+            }).then(function (response) {
+                if (!response.ok || response.redirected) throw new Error('Live refresh failed');
+                return response.text();
+            }).then(function (html) {
+                if (window.location.href !== href) {
+                    resolve(false);
+                    return;
+                }
+
+                // The user may have started typing while the request was in flight.
+                if (!force && (!isLiveRefreshRoute() || isUserEngaged())) {
+                    resolve(false);
+                    return;
+                }
+
+                var nextDoc = new DOMParser().parseFromString(html, 'text/html');
+                var nextMain = getMainElement(nextDoc);
+                var targetMain = getMainElement(document);
+                if (!nextMain || !targetMain) {
+                    resolve(false);
+                    return;
+                }
+
+                var imported = document.importNode(nextMain, true);
+                var animate = !document.hidden;
+                try {
+                    animate = animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                } catch (e) { }
+
+                if (animate) imported.classList.add('dawy-live-main-enter');
+
+                targetMain.replaceWith(imported);
+
+                if (animate) {
+                    var markReady = function () {
+                        imported.classList.add('dawy-live-main-ready');
+                    };
+                    requestAnimationFrame(markReady);
+                    setTimeout(markReady, 80);
+                }
+
+                restoreScrollPosition(scrollX, scrollY);
+                replayPageScripts(nextDoc);
+                initBootstrapComponents(imported);
+                reapplyValidation(imported);
+
+                if (window.DawyMotion && typeof window.DawyMotion.refresh === 'function') {
+                    window.DawyMotion.refresh();
+                }
+
+                try {
+                    document.dispatchEvent(new CustomEvent('dawy:content-refreshed', {
+                        detail: { root: imported }
+                    }));
+                } catch (e) { }
+
+                resolve(true);
+            }).catch(function () {
+                // Fail silently: the notification toast/link remains usable.
+                resolve(false);
+            });
+        });
+    }
+
+    function runQueuedRefresh() {
+        if (!isLiveRefreshRoute()) return;
+
+        if (isUserEngaged()) {
+            revealRefreshButton(refreshToastEl);
+            return;
+        }
+
+        if (refreshInFlight) {
+            refreshQueued = true;
+            return;
+        }
+
+        refreshInFlight = true;
+        performLiveRefresh(false).then(function (ok) {
+            refreshInFlight = false;
+
+            if (!ok && isUserEngaged()) {
+                revealRefreshButton(refreshToastEl);
+            }
+
+            if (refreshQueued) {
+                refreshQueued = false;
+                scheduleLiveRefresh(refreshToastEl);
+            }
+        });
+    }
+
+    function scheduleLiveRefresh(toastEl) {
+        if (!isLiveRefreshRoute()) return;
+
+        refreshToastEl = toastEl || refreshToastEl;
+
+        if (isUserEngaged()) {
+            revealRefreshButton(refreshToastEl);
+            return;
+        }
+
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(function () {
+            refreshTimer = null;
+            runQueuedRefresh();
+        }, LIVE_REFRESH_DEBOUNCE_MS);
     }
 
     function readJson(response) {
@@ -139,8 +417,8 @@
         }
     }
 
-    function showLiveToast(payload) {
-        if (!toastContainer || typeof bootstrap === 'undefined' || !bootstrap.Toast) return;
+    function showLiveToast(payload, canManualRefresh) {
+        if (!toastContainer || typeof bootstrap === 'undefined' || !bootstrap.Toast) return null;
 
         var link = safeLocalLink(payload.link);
         var toastEl = document.createElement('div');
@@ -150,9 +428,17 @@
         toastEl.setAttribute('aria-atomic', 'true');
         toastEl.setAttribute('dir', 'rtl');
 
-        var actionHtml = link
-            ? '<div class="mt-2 pt-2 border-top d-flex justify-content-end">' +
-              '<a href="' + esc(link) + '" class="btn btn-teal btn-sm px-3 js-toast-open" data-id="' + esc(payload.id) + '">عرض التفاصيل</a>' +
+        var actions = [];
+        if (link) {
+            actions.push('<a href="' + esc(link) + '" class="btn btn-teal btn-sm px-3 js-toast-open" data-id="' + esc(payload.id) + '">عرض التفاصيل</a>');
+        }
+        if (canManualRefresh) {
+            actions.push('<button type="button" class="btn btn-outline-teal btn-sm px-3 js-toast-refresh d-none">تحديث البيانات الآن</button>');
+        }
+
+        var actionHtml = actions.length
+            ? '<div class="mt-2 pt-2 border-top d-flex justify-content-end flex-wrap gap-2">' +
+              actions.join('') +
               '</div>'
             : '';
 
@@ -186,12 +472,41 @@
             });
         }
 
+        var refreshBtn = toastEl.querySelector('.js-toast-refresh');
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+
+                refreshBtn.disabled = true;
+                var originalLabel = refreshBtn.innerHTML;
+                refreshBtn.innerHTML = '<span class="spinner-border spinner-border-sm ms-1" role="status" aria-hidden="true"></span> جاري التحديث...';
+
+                performLiveRefresh(true).then(function (ok) {
+                    if (!ok) {
+                        refreshBtn.disabled = false;
+                        refreshBtn.innerHTML = originalLabel;
+                        window.location.reload();
+                        return;
+                    }
+
+                    var toastInstance = bootstrap.Toast.getInstance(toastEl);
+                    if (toastInstance) {
+                        toastInstance.hide();
+                    } else {
+                        toastEl.remove();
+                    }
+                });
+            });
+        }
+
         toastContainer.appendChild(toastEl);
         var instance = new bootstrap.Toast(toastEl, { delay: 6500, autohide: true });
         toastEl.addEventListener('hidden.bs.toast', function () {
             toastEl.remove();
         });
         instance.show();
+        return toastEl;
     }
 
     function refreshCount() {
@@ -288,7 +603,12 @@
             }
             triggerBellRing();
             prependLiveNotification(payload);
-            showLiveToast(payload);
+
+            var canRefresh = isLiveRefreshRoute();
+            var toastEl = showLiveToast(payload, canRefresh);
+            if (canRefresh) {
+                scheduleLiveRefresh(toastEl);
+            }
         });
 
         connection.on('UnreadCountUpdated', function (payload) {

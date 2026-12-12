@@ -225,6 +225,17 @@ body,
     filter: invert(1) grayscale(100%) brightness(200%);
 }
 
+/* ---------- SignalR In-Place Page Refresh ---------- */
+main.dawy-live-main-enter {
+    opacity: 0;
+    transition: none;
+}
+
+main.dawy-live-main-enter.dawy-live-main-ready {
+    opacity: 1;
+    transition: opacity 180ms ease;
+}
+
 /* ---------- TempData Alert Smooth Entrance ---------- */
 @keyframes dawyAlertIn {
     from {

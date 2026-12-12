@@ -222,10 +222,19 @@
         window.addEventListener('pageshow', resetSubmitButtons);
     }
 
-    document.addEventListener('DOMContentLoaded', function () {
+    function refreshDynamicContent() {
         highlightActiveNav();
         initRevealAnimations();
         initKpiCounters();
+    }
+
+    // Exposed so SignalR-driven in-place page refreshes can re-arm motion
+    // observers/counters on freshly swapped markup without a full reload.
+    window.DawyMotion = window.DawyMotion || {};
+    window.DawyMotion.refresh = refreshDynamicContent;
+
+    document.addEventListener('DOMContentLoaded', function () {
+        refreshDynamicContent();
         initSmartFormFeedback();
     });
 })();
