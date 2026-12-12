@@ -265,8 +265,6 @@ Use these placeholders in the EmailJS template. At minimum, set **To Email** to 
 | `suggestion_type` | — | ✅ | — |
 | `status` | — | — | ✅ |
 
-Recommended template filter: allow sending only when `page` is one of `الشكاوى`, `المقترحات`, or `رد إدارة داوي`, to avoid accidental duplicate sends.
-
 ---
 
 ## 🔐 Email Verification (OTP) at Registration
