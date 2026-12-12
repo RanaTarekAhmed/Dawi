@@ -7,7 +7,7 @@
     var pricing = ViewBag.PricingOptions as PricingOptions ?? new PricingOptions();
     var governorates = ViewBag.Governorates as IReadOnlyList<string> ?? EgyptianGovernorates.All;
     var list = Model.ToList();
-    var unpaidList = list.Where(r => !r.IsPaid && r.RejectionReason == null && r.CollectedAt == null).ToList();
+    var unpaidList = list.Where(r => r.Status != RequestStatus.Cancelled && r.Status != RequestStatus.Rejected && r.FeeAmount > 0 && !r.IsPaid && r.RejectionReason == null && r.CollectedAt == null).ToList();
     var paidCount = list.Count(r => r.IsPaid);
     var totalDue = unpaidList.Sum(r => r.FeeAmount);
 }
@@ -15,7 +15,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4" dir="rtl">
     <div>
         <h3 class="fw-bold text-teal mb-1"><i class="bi bi-credit-card-2-front me-1"></i> المدفوعات ورسوم الاستلام</h3>
-        <p class="text-muted small mb-0">متابعة ودفع رسوم الطلبات مع حاسبة عمولة المنصة (@pricing.DevicePlatformPercent.ToString("0")%) والشحن الثابت بالمحافظة</p>
+        <p class="text-muted small mb-0">متابعة الطلبات وسداد المبالغ المستحقة</p>
     </div>
     <a asp-controller="Category" asp-action="Index" class="btn btn-outline-teal btn-sm">
         <i class="bi bi-capsule"></i> تصفح المنتجات
@@ -53,48 +53,6 @@
     </div>
 </div>
 
-<!-- حاسبة عمولة المنصة 5% والشحن الثابت بالمحافظة -->
-<div class="dawy-card p-4 mb-4" dir="rtl">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h6 class="fw-bold text-teal mb-0">
-            <i class="bi bi-calculator me-1"></i> حاسبة المدفوعات المباشرة (عمولة @pricing.DevicePlatformPercent.ToString("0")% + شحن ثابت)
-        </h6>
-        <div class="d-flex flex-wrap gap-1">
-            <span class="badge bg-teal-light text-teal">استلام شخصي @pricing.SelfPickupShippingFee.ToString("0") ج.م</span>
-            <span class="badge bg-teal-light text-teal">نفس المحافظة @pricing.SameGovernorateShippingFee.ToString("0") ج.م</span>
-            <span class="badge bg-teal-light text-teal">محافظة أخرى @pricing.DifferentGovernorateShippingFee.ToString("0") ج.م</span>
-        </div>
-    </div>
-    <div class="row g-3 align-items-end">
-        <div class="col-md-3">
-            <label for="paySimOriginal" class="form-label small fw-bold text-muted">السعر الأصلي بالسوق (ج.م)</label>
-            <input id="paySimOriginal" type="number" min="0" step="0.01" value="500" class="form-control form-control-sm" />
-        </div>
-        <div class="col-md-3">
-            <label for="paySimSeller" class="form-label small fw-bold text-muted">سعر البائع (ج.م)</label>
-            <input id="paySimSeller" type="number" min="0" step="0.01" value="250" class="form-control form-control-sm" />
-        </div>
-        <div class="col-md-6">
-            <div class="btn-group btn-group-sm flex-wrap w-100" role="group" aria-label="اختر طريقة التوصيل في حاسبة المدفوعات">
-                <input type="radio" class="btn-check" name="paySimDelivery" id="paySimSelf" value="self" data-shipping="@pricing.SelfPickupShippingFee.ToString(inv)" checked />
-                <label class="btn btn-outline-teal" for="paySimSelf">استلام شخصي (@pricing.SelfPickupShippingFee.ToString("0") ج.م شحن)</label>
-
-                <input type="radio" class="btn-check" name="paySimDelivery" id="paySimSame" value="same" data-shipping="@pricing.SameGovernorateShippingFee.ToString(inv)" />
-                <label class="btn btn-outline-teal" for="paySimSame">توصيل نفس المحافظة (@pricing.SameGovernorateShippingFee.ToString("0") ج.م)</label>
-
-                <input type="radio" class="btn-check" name="paySimDelivery" id="paySimDiff" value="diff" data-shipping="@pricing.DifferentGovernorateShippingFee.ToString(inv)" />
-                <label class="btn btn-outline-teal" for="paySimDiff">توصيل محافظة أخرى (@pricing.DifferentGovernorateShippingFee.ToString("0") ج.م)</label>
-            </div>
-        </div>
-    </div>
-    <div class="d-flex flex-wrap gap-4 small mt-3 pt-2 border-top">
-        <span>سعر البائع: <strong id="paySimSellerOut">250.00 ج.م</strong></span>
-        <span>عمولة المنصة (@pricing.DevicePlatformPercent.ToString("0")%): <strong id="paySimPlatOut">25.00 ج.م</strong></span>
-        <span>الشحن: <strong id="paySimShipOut">0.00 ج.م</strong></span>
-        <span class="text-teal fw-bold">الإجمالي المستحق للدفع: <strong id="paySimTotalOut">275.00 ج.م</strong></span>
-    </div>
-</div>
-
 <div class="dawy-card p-4" dir="rtl">
     @if (!list.Any())
     {
@@ -107,7 +65,7 @@
     {
         <div class="table-responsive">
             <table class="table align-middle mb-0">
-                <thead class="table-light">
+                <thead>
                     <tr>
                         <th>المنتج</th>
                         <th>الكمية</th>
@@ -121,7 +79,7 @@
                     @foreach (var item in list)
                     {
                         var isDirectNoPharmacy = item.Product != null && item.Product.ListingFlow == ListingFlows.DirectC2C && !item.Product.PharmacyId.HasValue;
-                        var canEditDelivery = !item.IsPaid && item.RejectionReason == null && item.CollectedAt == null && item.Status != RequestStatus.Cancelled;
+                        var canEditDelivery = !item.IsPaid && item.RejectionReason == null && item.CollectedAt == null && item.Status != RequestStatus.Cancelled && item.Status != RequestStatus.Rejected;
                         var canPay = canEditDelivery
                                      && item.FeeAmount > 0
                                      && (item.CollectionDate != null || isDirectNoPharmacy);
@@ -142,6 +100,7 @@
                         <tr class="payment-order-row"
                             data-unpaid="@(canEditDelivery ? "true" : "false")"
                             data-subtotal="@itemsSubtotal.ToString(inv)"
+                            data-discount="@(item.AidRequests.FirstOrDefault(a => a.Status == AidStatuses.Approved)?.DiscountPercent ?? 0)"
                             data-origin-gov="@originGov">
                             <td>
                                 <div class="fw-bold">@item.Product?.ProductName</div>
@@ -208,10 +167,11 @@
                             </td>
                             <td class="fw-bold text-teal">
                                 <span class="row-total-text">@item.FeeAmount.ToString("0.00") ج.م</span>
-                                <small class="d-block fw-normal text-muted">المنتجات: @itemsSubtotal.ToString("0.00") ج.م</small>
+                                <partial name="_OrderPricing" model="item" />
                             </td>
                             <td>
-                                @if (item.RejectionReason != null)
+                                @if (item.Status == RequestStatus.Cancelled) { <span class="badge-rejected">طلب ملغى</span> }
+                                else if (item.RejectionReason != null)
                                 {
                                     <span class="badge-rejected">طلب مرفوض</span>
                                 }
@@ -221,7 +181,7 @@
                                 }
                                 else
                                 {
-                                    <span class="badge-pending">غير مدفوع</span>
+                                    <span class="badge-pending text-nowrap">غير مدفوع</span>
                                 }
                             </td>
                             <td class="text-center">
@@ -247,7 +207,6 @@
 @section Scripts {
     <script>
         (function () {
-            var platformPct = @pricing.DevicePlatformPercent.ToString(inv);
             var shipSelf = @pricing.SelfPickupShippingFee.ToString(inv);
             var shipSame = @pricing.SameGovernorateShippingFee.ToString(inv);
             var shipDiff = @pricing.DifferentGovernorateShippingFee.ToString(inv);
@@ -256,35 +215,6 @@
                 return Math.round((v + Number.EPSILON) * 100) / 100;
             }
 
-            // 1. Live Standalone Payment Calculator
-            var simOrig = document.getElementById('paySimOriginal');
-            var simSeller = document.getElementById('paySimSeller');
-            var simRadios = document.querySelectorAll('input[name="paySimDelivery"]');
-            var simSellerOut = document.getElementById('paySimSellerOut');
-            var simPlatOut = document.getElementById('paySimPlatOut');
-            var simShipOut = document.getElementById('paySimShipOut');
-            var simTotalOut = document.getElementById('paySimTotalOut');
-
-            function updatePaySim() {
-                var orig = parseFloat(simOrig && simOrig.value) || 0;
-                var seller = parseFloat(simSeller && simSeller.value) || 0;
-                var selected = document.querySelector('input[name="paySimDelivery"]:checked');
-                var ship = selected ? (parseFloat(selected.getAttribute('data-shipping')) || 0) : 0;
-                var plat = seller > 0 && orig > 0 ? round2(orig * platformPct / 100) : 0;
-                var total = round2(seller + plat + ship);
-
-                if (simSellerOut) simSellerOut.textContent = seller.toFixed(2) + ' ج.م';
-                if (simPlatOut) simPlatOut.textContent = plat.toFixed(2) + ' ج.م';
-                if (simShipOut) simShipOut.textContent = ship.toFixed(2) + ' ج.م';
-                if (simTotalOut) simTotalOut.textContent = total.toFixed(2) + ' ج.م';
-            }
-
-            if (simOrig) simOrig.addEventListener('input', updatePaySim);
-            if (simSeller) simSeller.addEventListener('input', updatePaySim);
-            simRadios.forEach(function (r) { r.addEventListener('change', updatePaySim); });
-            updatePaySim();
-
-            // 2. Live Order Row Delivery Toggle
             var summaryTotalDueEl = document.getElementById('summaryTotalDue');
             var orderRows = document.querySelectorAll('.payment-order-row');
 
@@ -340,7 +270,8 @@
                         ship = govSelect.value === originGov ? shipSame : shipDiff;
                     }
 
-                    var liveTotal = round2(subtotal + ship);
+                    var gross = round2(subtotal + ship);
+                    var liveTotal = round2(gross - round2(gross * Number(row.dataset.discount) / 100));
                     row.setAttribute('data-live-total', liveTotal);
                     if (shipText) shipText.textContent = ship.toFixed(2) + ' ج.م';
                     if (totalText) totalText.textContent = liveTotal.toFixed(2) + ' ج.م';

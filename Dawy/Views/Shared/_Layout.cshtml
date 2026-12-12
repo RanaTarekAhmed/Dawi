@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8" />
@@ -485,6 +485,14 @@
                     color: var(--dawy-muted);
                     font-size: 0.72rem;
                 }
+        .dawy-surface { background-color: var(--dawy-surface) !important; color: var(--dawy-text); }
+        .dawy-surface-alt { background-color: var(--dawy-surface-alt) !important; color: var(--dawy-text); }
+        .dawy-theme-text { color: var(--dawy-text); }
+        .validation-summary-valid { display: none !important; }
+        :is([data-theme="dark"], [data-bs-theme="dark"]) :is(.validation-summary-errors, .alert-danger, #pricingErrorBanner) {
+            color: #ffdadb; background-color: #49232b; border-color: #b16871;
+        }
+        :is([data-theme="dark"], [data-bs-theme="dark"]) :is(.field-validation-error, .text-danger) { color: #ffb5ba !important; }
     </style>
 </head>
 <body>
@@ -660,6 +668,7 @@
         })();
     </script>
     <script>
+        (function () {
             var inputs = document.querySelectorAll('input[name="search"], input[name="q"], input[type="search"]');
             var suggestionUrl = '@Url.Content("~/Search/Suggestions")';
 

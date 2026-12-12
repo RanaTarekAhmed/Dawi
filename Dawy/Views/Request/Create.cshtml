@@ -23,10 +23,10 @@
                 <form asp-action="Create" method="post" enctype="multipart/form-data">
                     @Html.AntiForgeryToken()
 
-                    @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
+                    @if (!ViewData.ModelState.IsValid)
                     {
                         <div class="alert alert-danger py-2 px-3 small rounded-3 mb-3">
-                            <div asp-validation-summary="ModelOnly" class="text-danger m-0"></div>
+                            <div asp-validation-summary="All" class="text-danger m-0"></div>
                         </div>
                     }
 
@@ -45,13 +45,10 @@
                             @(Model.HasPharmacy ? $"الصيدلية: {Model.PharmacyName}" : "تبادل مباشر من البائع (C2C)")
                         </div>
                         <div class="mt-2 fw-bold text-teal">
-                            سعر الوحدة الأساسي: @(Model.FinalBeneficiaryPrice <= 0 ? "مجاني (0.00 ج.م)" : $"{Model.FinalBeneficiaryPrice:0.00} ج.م")
-                            @if (isDirect && Model.FinalBeneficiaryPrice > 0)
-                            {
-                                <span class="small fw-normal text-muted ms-1">
-                                    (البائع @Model.SellerPrice.ToString("0.00") + عمولة @pricing.DevicePlatformPercent.ToString("0")%: @Model.PlatformFee.ToString("0.00") ج.م)
-                                </span>
-                            }
+                            سعر الوحدة: <partial name="_ItemPrice" model="(Product)ViewBag.Product" />
+                            <div class="small text-muted">يشمل عمولة المنصة @Model.PlatformFee.ToString("0.00") ج.م
+                                @if (!isDirect) { <span>وعمولة الصيدلية @(((Product)ViewBag.Product).PharmacyCommission.ToString("0.00")) ج.م</span> }
+                            </div>
                         </div>
                     </div>
 

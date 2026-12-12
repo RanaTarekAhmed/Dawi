@@ -192,6 +192,7 @@ namespace Dawi
             var webRootPath = string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
                 ? Path.Combine(app.Environment.ContentRootPath, "wwwroot")
                 : app.Environment.WebRootPath;
+            Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "uploads", "aid-prescriptions"));
             Directory.CreateDirectory(Path.Combine(webRootPath, "uploads"));
             Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "complaints"));
             Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "prescriptions"));

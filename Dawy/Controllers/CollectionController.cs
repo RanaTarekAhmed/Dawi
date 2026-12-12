@@ -26,6 +26,7 @@ namespace Dawi.Controllers
         private IQueryable<Request> ManageableRequests()
         {
             var query = _context.Requests
+                .Include(r => r.AidRequests)
                 .Include(r => r.Product).ThenInclude(p => p.Pharmacy)
                 .Include(r => r.Beneficiary)
                 .AsQueryable();
@@ -49,7 +50,7 @@ namespace Dawi.Controllers
         {
             var requests = await ManageableRequests()
                 .AsNoTracking()
-                .Where(r => r.RejectionReason == null && r.CollectedAt == null)
+                .Where(r => r.Status != RequestStatus.Cancelled && r.Status != RequestStatus.Rejected && r.RejectionReason == null && r.CollectedAt == null)
                 .OrderBy(r => r.CollectionDate ?? DateTime.MaxValue)
                 .ToListAsync();
 
@@ -74,33 +75,24 @@ namespace Dawi.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Schedule(int id, DateTime collectionDate, decimal fee)
+        public async Task<IActionResult> Schedule(int id, DateTime collectionDate)
         {
-            if (collectionDate <= DateTime.Now)
+            if (collectionDate <= TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Africa/Cairo"))
             {
                 TempData["ErrorMessage"] = "يجب أن يكون موعد الاستلام في المستقبل.";
                 return RedirectToAction(nameof(Details), new { id });
             }
 
-            if (fee < 0)
-            {
-                TempData["ErrorMessage"] = "لا يمكن أن تكون الرسوم قيمة سالبة.";
-                return RedirectToAction(nameof(Details), new { id });
-            }
-
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var request = await ManageableRequests().FirstOrDefaultAsync(r => r.RequestId == id);
             if (request == null)
                 return NotFound();
 
-            if (request.RejectionReason != null || request.CollectedAt != null)
+            if (request.Status == RequestStatus.Cancelled || request.Status == RequestStatus.Rejected || request.RejectionReason != null || request.CollectedAt != null)
                 return Back("لا يمكن تعديل موعد الاستلام لهذا الطلب.");
 
             request.CollectionDate = collectionDate;
             request.Status = RequestStatus.Approved;
-
-            // مينفعش الرسوم تتغير بعد الدفع
-            if (!request.IsPaid)
-                request.FeeAmount = fee;
 
             var feeSummary = request.FeeAmount <= 0
                 ? "مجاناً (0.00 ج.م)"
@@ -116,6 +108,7 @@ namespace Dawi.Controllers
                 beneficiaryLink);
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             await _notificationService.DispatchQueuedAsync();
 
             TempData["SuccessMessage"] = "تم تحديد موعد الاستلام والرسوم بنجاح.";
@@ -126,11 +119,12 @@ namespace Dawi.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Confirm(int id)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var request = await ManageableRequests().FirstOrDefaultAsync(r => r.RequestId == id);
             if (request == null)
                 return NotFound();
 
-            if (request.RejectionReason != null || request.CollectedAt != null)
+            if (request.Status == RequestStatus.Cancelled || request.Status == RequestStatus.Rejected || request.RejectionReason != null || request.CollectedAt != null)
                 return Back("لا يمكن تأكيد استلام هذا الطلب.");
 
             if (request.FeeAmount > 0 && !request.IsPaid)
@@ -156,6 +150,7 @@ namespace Dawi.Controllers
             }
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             await _notificationService.DispatchQueuedAsync();
 
             TempData["SuccessMessage"] = "تم تأكيد تسليم الدواء بنجاح.";

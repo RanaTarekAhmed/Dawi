@@ -1,0 +1,40 @@
+@model IReadOnlyList<AidRequest>
+@{ ViewData["Title"] = "طلبات الدعم المجاني"; }
+<div class="row g-4"><aside class="col-lg-3"><partial name="_AdminSidebar" /></aside><div class="col-lg-9">
+<h1 class="h3">طلبات الدعم المجاني</h1>
+<partial name="_FinanceSummary" model="(Dawi.ViewModels.FinanceSummary)ViewBag.Finance" />
+@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
+@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
+@if (Model.Count == 0) { <p>لا توجد طلبات دعم حتى الآن.</p> }
+@foreach (var aid in Model)
+{
+    <article class="dawy-card mb-3 p-4">
+        <h2 class="h5">@aid.RequestedProductName · <bdi>@aid.ReferenceNumber</bdi></h2>
+        <p>@aid.FullName · @aid.Email · <bdi>@aid.PhoneNumber</bdi><br />@aid.Governorate — @aid.Address</p>
+        <p>@aid.FinancialNotes</p>
+        <a asp-action="AidPrescription" asp-route-id="@aid.AidRequestId" target="_blank" rel="noopener noreferrer">عرض الروشتة</a>
+        @if (aid.RequestId.HasValue) { <span>الطلب المرتبط #@aid.RequestId</span> }
+        @if (!aid.RequestId.HasValue) { <p class="small text-muted">طلب مستقل. يُسجّل قرار الأهلية دون صرف مبلغ من الصندوق.</p> }
+        @if (aid.Status == AidStatuses.Pending)
+        {
+            <form asp-action="ApproveAidRequest" asp-route-id="@aid.AidRequestId" method="post" class="mt-3">
+                <div class="d-flex flex-wrap gap-2">
+                    <label>نوع الدعم<select name="supportType" class="form-select">
+                        <option value="FullFree">مجاني بالكامل (100%)</option><option value="PartialDiscount">خصم مدعوم</option></select></label>
+                    <label>نسبة الدعم الجزئي (%)<input class="form-control" type="number" min="1" max="99" name="discountPercent" value="50" /></label>
+                </div>
+                <label class="d-block my-2">ملاحظات المراجعة<input class="form-control" name="adminNote" maxlength="2000" /></label>
+                <button class="btn btn-teal">الموافقة على الدعم</button>
+            </form>
+            <form asp-action="RejectAidRequest" asp-route-id="@aid.AidRequestId" method="post" class="mt-3">
+                <label>سبب الرفض<input class="form-control" name="reason" maxlength="2000" required /></label>
+                <button class="btn btn-outline-danger">رفض الطلب</button>
+            </form>
+        }
+        else
+        {
+            <p class="mt-2">@(aid.Status == AidStatuses.Approved ? $"مقبول — دعم {aid.DiscountPercent}%، بقيمة {aid.SubsidyAmount:0.00} ج.م" : "مرفوض") · @aid.AdminNote</p>
+        }
+    </article>
+}
+</div></div>

@@ -1,0 +1,7 @@
+@model string
+@{ ViewData["Title"] = "تأكيد طلب الدعم"; }
+<section class="dawy-card p-4">
+    <h1 class="h3 text-teal">استلمنا طلب الدعم</h1>
+    <p>احتفظ بالرقم المرجعي <strong dir="ltr">@Model</strong> للاستفسار عن قرار الإدارة.</p>
+    <a asp-action="Inquiries">العودة إلى الاستفسارات</a>
+</section>

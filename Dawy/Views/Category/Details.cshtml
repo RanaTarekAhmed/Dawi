@@ -6,10 +6,6 @@
     var inv = CultureInfo.InvariantCulture;
     var pricing = ViewBag.PricingOptions as PricingOptions ?? new PricingOptions();
     var isDirect = Model.ListingFlow == ListingFlows.DirectC2C;
-    var showSavings = isDirect && Model.OriginalPharmacyPrice > 0 && Model.FinalBeneficiaryPrice > 0 && Model.FinalBeneficiaryPrice < Model.OriginalPharmacyPrice;
-    var savingsPercent = showSavings
-        ? (int)Math.Round((Model.OriginalPharmacyPrice - Model.FinalBeneficiaryPrice) / Model.OriginalPharmacyPrice * 100m, 0, MidpointRounding.AwayFromZero)
-        : 0;
     var requiresRx = MedicalCategories.RequiresPrescription(Model.Category);
     var originGov = !string.IsNullOrWhiteSpace(Model.Pharmacy?.Governorate)
         ? Model.Pharmacy!.Governorate
@@ -54,10 +50,6 @@
                         }
                         <span class="badge @(isDirect ? "bg-success" : "bg-primary")">@ListingFlows.GetLabel(Model.ListingFlow)</span>
                         <span class="badge bg-light text-dark border"><i class="bi bi-geo-alt me-1"></i>@originGov</span>
-                        @if (showSavings && savingsPercent > 0)
-                        {
-                            <span class="badge bg-success">وفر @savingsPercent% عن السوق</span>
-                        }
                     </div>
 
                     <h2 class="fw-bold mb-3">@Model.ProductName</h2>
@@ -65,20 +57,7 @@
                     <ul class="list-group list-group-flush mb-4">
                         <li class="list-group-item px-0 d-flex justify-content-between bg-transparent">
                             <span class="text-muted">السعر الأساسي للمنتج (قبل الشحن):</span>
-                            @if (Model.FinalBeneficiaryPrice <= 0)
-                            {
-                                <strong class="text-success fs-5">مجاني (0.00 ج.م)</strong>
-                            }
-                            else
-                            {
-                                <span>
-                                    <strong class="text-teal fs-5">@Model.FinalBeneficiaryPrice.ToString("0.00") ج.م</strong>
-                                    @if (showSavings)
-                                    {
-                                        <del class="text-muted ms-2">@Model.OriginalPharmacyPrice.ToString("0.00") ج.م</del>
-                                    }
-                                </span>
-                            }
+                            <partial name="_ItemPrice" model="Model" />
                         </li>
                         @if (isDirect && Model.FinalBeneficiaryPrice > 0)
                         {

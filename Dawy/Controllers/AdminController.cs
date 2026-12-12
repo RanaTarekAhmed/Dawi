@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace Dawi.Controllers
 {
     [Authorize(Roles = Roles.Admin)]
-    public class AdminController : Controller
+    public partial class AdminController : Controller
     {
         private readonly DawiContext _context;
         private readonly EmailJsOptions _emailJs;
@@ -29,6 +29,7 @@ namespace Dawi.Controllers
         [HttpGet]
         public async Task<IActionResult> Index()
         {
+            ViewBag.Finance = await FinanceSummaryAsync();
             ViewBag.TotalUsers = await _context.Users.CountAsync();
             ViewBag.VerifiedPharmacies = await _context.Pharmacies.CountAsync(p => p.IsVerified);
             ViewBag.UnverifiedPharmacies = await _context.Pharmacies.CountAsync(p => !p.IsVerified);
@@ -328,6 +329,11 @@ namespace Dawi.Controllers
                 var isDirectWithoutPharmacy = product.ListingFlow == ListingFlows.DirectC2C && !product.PharmacyId.HasValue;
                 product.RejectionReason = null;
 
+                if (!isDirectWithoutPharmacy && product.Pharmacy?.IsVerified != true)
+                {
+                    TempData["Error"] = "يلزم اختيار صيدلية معتمدة قبل الموافقة.";
+                    return RedirectToAction(nameof(Products));
+                }
                 if (isDirectWithoutPharmacy)
                 {
                     product.Status = ProductStatus.Approved;
@@ -598,6 +604,73 @@ namespace Dawi.Controllers
 
             TempData["Success"] = reviewed ? "تم تعليم المقترح كمراجَع." : "تم إرجاع المقترح لقائمة غير المراجعة.";
             return RedirectToAction(nameof(SuggestionDetails), new { id });
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeletePharmacy(int id)
+        {
+            await using var tx = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var pharmacy = await _context.Pharmacies.FindAsync(id);
+            if (pharmacy == null) return NotFound();
+            if (await _context.Requests.AnyAsync(r => r.Product.PharmacyId == id && r.CollectedAt == null &&
+                (r.Status == RequestStatus.Pending || r.Status == RequestStatus.Approved)))
+            {
+                TempData["ErrorMessage"] = "لا يمكن حذف الصيدلية ما دامت لديها طلبات نشطة لم تُسلّم.";
+                return RedirectToAction(nameof(Pharmacies));
+            }
+            var products = await _context.Products.Where(p => p.PharmacyId == id)
+                .Select(p => new { Product = p, HasOrders = p.Requests.Any() }).ToListAsync();
+            foreach (var row in products)
+            {
+                var p = row.Product;
+                p.PharmacyId = null;
+                if (p.Status != ProductStatus.Rejected)
+                {
+                    p.Status = row.HasOrders ? ProductStatus.Rejected : ProductStatus.AdminPending;
+                    p.RejectionReason = row.HasOrders ? "أُغلق العرض بعد حذف الصيدلية." : null;
+                }
+            }
+            _context.Pharmacies.Remove(pharmacy);
+            await WriteAuditAsync("PharmacyDeleted", nameof(Pharmacy), id, pharmacy.PharmacyName);
+            if (pharmacy.PharmacistId is int pharmacist)
+                await _notificationService.QueueUsersAsync([pharmacist], "حذف الصيدلية",
+                    $"حذفت الإدارة صيدلية {pharmacy.PharmacyName}.", "/Pharmacy/MyPharmacies");
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+            await _notificationService.DispatchQueuedAsync();
+            TempData["Success"] = "تم حذف الصيدلية.";
+            return RedirectToAction(nameof(Pharmacies));
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateProductCategory(int id, string targetAudience, string category,
+            string? subCategory, [FromServices] IPricingCalculator calculator)
+        {
+            await using var tx = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var product = await _context.Products.Include(p => p.Pharmacy).SingleOrDefaultAsync(p => p.ProductId == id);
+            if (product == null) return NotFound();
+            var flow = MedicalCategories.GetListingFlow(category);
+            var pricing = calculator.Calculate(flow, product.OriginalPharmacyPrice, product.SellerPrice);
+            if (product.Status is not (ProductStatus.AdminPending or ProductStatus.Pending) ||
+                !MedicalCategories.IsValidCategory(targetAudience, category) ||
+                !MedicalCategories.IsValidSubCategory(targetAudience, category, subCategory) ||
+                (flow == ListingFlows.PharmacyMediated && (product.Pharmacy?.IsVerified != true ||
+                    product.ExpiryDate < DateOnly.FromDateTime(DateTime.Today.AddMonths(3)))) || !pricing.IsValid)
+            {
+                TempData["Error"] = pricing.ErrorMessage ?? "راجع التصنيف وحالة العرض والصيدلية والصلاحية قبل الحفظ.";
+                return RedirectToAction(nameof(Products));
+            }
+            product.TargetAudience = targetAudience;
+            product.Category = category;
+            product.SubCategory = subCategory;
+            product.ListingFlow = flow;
+            product.Status = ProductStatus.AdminPending;
+            pricing.ApplyTo(product);
+            await WriteAuditAsync("ProductCategoryUpdated", nameof(Product), id, $"{targetAudience} / {category} / {subCategory}");
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+            TempData["Success"] = "تم تحديث التصنيف.";
+            return RedirectToAction(nameof(Products));
         }
 
         private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);

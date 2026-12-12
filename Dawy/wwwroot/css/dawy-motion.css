@@ -237,7 +237,7 @@ body,
     }
 }
 
-.dawy-page-content .alert:not(.d-none):not(#flowAlertBox):not(#pricingErrorBanner):not(#routeInfoBar):not(#pickupInfoBanner) {
+.dawy-page-content .alert:not(.d-none):not(#pricingErrorBanner):not(#routeInfoBar):not(#pickupInfoBanner) {
     animation: dawyAlertIn 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 

@@ -127,7 +127,7 @@
                                         <td>
                                             @item.Quantity عبوة
                                             <small class="d-block text-muted">
-                                                @(item.FinalBeneficiaryPrice <= 0 ? "مجاني" : $"{item.FinalBeneficiaryPrice:0.00} ج.م")
+                                                @(item.SellerPrice == 0 ? "تبرع مجاني" : $"سعر البائع: {item.SellerPrice:0.00} ج.م")
                                             </small>
                                         </td>
                                         <td>

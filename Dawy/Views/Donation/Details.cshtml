@@ -1,13 +1,14 @@
-﻿@model Dawi.Models.Product
+@model Dawi.Models.Product
 @using Dawi.Models
 @{
     ViewData["Title"] = "تفاصيل العرض / التبرع";
     var isDirect = Model.ListingFlow == ListingFlows.DirectC2C;
-    var savingsPercent = (isDirect && Model.OriginalPharmacyPrice > 0 && Model.FinalBeneficiaryPrice > 0 && Model.FinalBeneficiaryPrice < Model.OriginalPharmacyPrice)
-        ? (int)Math.Round((Model.OriginalPharmacyPrice - Model.FinalBeneficiaryPrice) / Model.OriginalPharmacyPrice * 100m, 0, MidpointRounding.AwayFromZero)
-        : 0;
 }
 
+@if (User.IsInRole(Roles.Donor) && Model.Status is ProductStatus.Pending or ProductStatus.AdminPending)
+{
+    <a asp-action="Edit" asp-route-id="@Model.ProductId" class="btn btn-outline-teal mb-3">تعديل التصنيف / الصنف</a>
+}
 <div class="row justify-content-center py-3" dir="rtl">
     <div class="col-12 col-lg-9">
         @if (TempData["SuccessMessage"] != null)
@@ -44,7 +45,7 @@
                         <span class="badge bg-secondary">@Model.Category</span>
                         @if (!string.IsNullOrWhiteSpace(Model.SubCategory))
                         {
-                            <span class="badge bg-info text-dark">@Model.SubCategory</span>
+                            <span class="badge bg-info dawy-theme-text">@Model.SubCategory</span>
                         }
                         <span class="badge @(isDirect ? "bg-success" : "bg-primary")">
                             @ListingFlows.GetLabel(Model.ListingFlow)
@@ -53,57 +54,34 @@
 
                     <table class="table table-bordered align-middle mb-3">
                         <tr>
-                            <th class="bg-light w-35">الكمية المتاحة</th>
+                            <th class="dawy-surface-alt w-35">الكمية المتاحة</th>
                             <td>@Model.Quantity عبوة</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">تاريخ الصلاحية</th>
+                            <th class="dawy-surface-alt">تاريخ الصلاحية</th>
                             <td>@Model.ExpiryDate.ToString("yyyy/MM/dd")</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">الصيدلية المستلمة</th>
+                            <th class="dawy-surface-alt">الصيدلية المستلمة</th>
                             <td>@(Model.Pharmacy?.PharmacyName ?? "تبادل مباشر بدون صيدلية (C2C)")</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">المحافظة</th>
+                            <th class="dawy-surface-alt">المحافظة</th>
                             <td>@(!string.IsNullOrWhiteSpace(Model.Governorate) ? Model.Governorate : (Model.Pharmacy?.Governorate ?? "—"))</td>
                         </tr>
                         @if (!string.IsNullOrWhiteSpace(Model.SellerPickupAddress))
                         {
                             <tr>
-                                <th class="bg-light">عنوان الاستلام</th>
+                                <th class="dawy-surface-alt">عنوان الاستلام</th>
                                 <td>@Model.SellerPickupAddress</td>
                             </tr>
                         }
                         <tr>
-                            <th class="bg-light">تفاصيل التسعير</th>
-                            <td>
-                                @if (Model.FinalBeneficiaryPrice <= 0)
-                                {
-                                    <span class="badge-approved">تبرع مجاني (0.00 ج.م)</span>
-                                }
-                                else
-                                {
-                                    <div class="small">
-                                        <div>السعر الأصلي: <strong>@Model.OriginalPharmacyPrice.ToString("0.00") ج.م</strong></div>
-                                        <div>مستحق البائع: <strong>@Model.SellerPrice.ToString("0.00") ج.م</strong> | الشحن: <strong>@Model.ShippingFee.ToString("0.00")</strong> | المنصة: <strong>@Model.PlatformFee.ToString("0.00")</strong></div>
-                                        @if (!isDirect)
-                                        {
-                                            <div>تكلفة شراء الصيدلية: <strong>@Model.PharmacyPurchaseCost.ToString("0.00") ج.م</strong></div>
-                                        }
-                                        <div class="text-teal fw-bold mt-1">
-                                            السعر للمستفيد: @Model.FinalBeneficiaryPrice.ToString("0.00") ج.م
-                                            @if (savingsPercent > 0)
-                                            {
-                                                <span class="badge bg-success ms-1">وفر @savingsPercent% عن السوق</span>
-                                            }
-                                        </div>
-                                    </div>
-                                }
-                            </td>
+                            <th>سعر البائع</th>
+                            <td>@(Model.SellerPrice == 0 ? "تبرع مجاني" : $"{Model.SellerPrice:0.00} ج.م")</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">الحالة</th>
+                            <th class="dawy-surface-alt">الحالة</th>
                             <td>
                                 @if (Model.Status == ProductStatus.Approved)
                                 {
@@ -126,7 +104,7 @@
                         @if (!string.IsNullOrWhiteSpace(Model.RejectionReason))
                         {
                             <tr>
-                                <th class="bg-light">سبب الرفض</th>
+                                <th class="dawy-surface-alt">سبب الرفض</th>
                                 <td class="text-danger">@Model.RejectionReason</td>
                             </tr>
                         }
@@ -181,7 +159,7 @@
                                     <td>
                                         @if (req.FeeAmount <= 0)
                                         {
-                                            <span class="badge bg-light text-dark border">مجاني</span>
+                                            <span class="badge dawy-surface-alt dawy-theme-text border">مجاني</span>
                                         }
                                         else if (req.IsPaid)
                                         {

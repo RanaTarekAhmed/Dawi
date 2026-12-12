@@ -1,0 +1,29 @@
+@model IReadOnlyList<Request>
+@{ ViewData["Title"] = "التقارير المالية"; }
+<div class="row g-4"><aside class="col-lg-3"><partial name="_AdminSidebar" /></aside><div class="col-lg-9">
+<h1 class="h3">التقارير المالية</h1>
+<partial name="_FinanceSummary" model="(Dawi.ViewModels.FinanceSummary)ViewBag.Finance" />
+<h2 class="h5">سجل الطلبات</h2>
+<form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
+    <label>حالة الدفع<select name="status" class="form-select">
+    @foreach (var (key, label) in new[] { ("All","الكل"), ("Paid","مدفوع"), ("Unpaid","غير مدفوع"), ("Free","مجاني") })
+    { <option value="@key" selected="@(ViewBag.Status == key)">@label</option> }
+    </select></label>
+    <label>من تاريخ<input type="date" class="form-control" name="fromDate" value="@ViewBag.FromDate" /></label>
+    <label>إلى تاريخ<input type="date" class="form-control" name="toDate" value="@ViewBag.ToDate" /></label>
+    <button class="btn btn-teal">عرض الطلبات</button>
+</form>
+<div class="table-responsive"><table class="table align-middle">
+<thead><tr><th>الطلب</th><th>الصنف</th><th>المسار</th><th>الكمية</th><th>حصة البائع</th><th>الصيدلية (5%)</th><th>المنصة (5%)</th><th>الشحن</th><th>الإجمالي (ج.م)</th><th>الحالة</th><th>التاريخ</th></tr></thead><tbody>
+@foreach (var r in Model)
+{
+    <tr><td>@r.RequestId</td><td>@r.Product.ProductName</td><td>@ListingFlows.GetLabel(r.Product.ListingFlow)</td><td>@r.RequestedQuantity</td>
+    <td>@((r.Product.SellerPrice * r.RequestedQuantity).ToString("0.00"))</td>
+    <td>@((r.Product.PharmacyCommission * r.RequestedQuantity).ToString("0.00"))</td>
+    <td>@((r.Product.PlatformFee * r.RequestedQuantity).ToString("0.00"))</td>
+    <td>@r.ShippingFee.ToString("0.00")</td><td>@r.FeeAmount.ToString("0.00")</td>
+    <td>@(r.Status == RequestStatus.Cancelled ? "ملغى" : r.Status == RequestStatus.Rejected ? "مرفوض" : r.IsPaid ? "مدفوع" : r.FeeAmount == 0 ? "مجاني" : "غير مدفوع")</td>
+    <td>@r.RequestDate.ToString("yyyy-MM-dd")</td></tr>
+}
+@if (Model.Count == 0) { <tr><td colspan="11">لا توجد طلبات مطابقة.</td></tr> }
+</tbody></table></div></div></div>

@@ -10,6 +10,7 @@ namespace Dawi.Data
         {
         }
 
+        public DbSet<AidRequest> AidRequests => Set<AidRequest>();
         public DbSet<User> Users { get; set; }
         public DbSet<Product> Products { get; set; }
         public DbSet<Request> Requests { get; set; }
@@ -25,6 +26,17 @@ namespace Dawi.Data
             base.OnModelCreating(modelBuilder);
 
             // ---------- User ----------
+            modelBuilder.Entity<AidRequest>(entity =>
+            {
+                entity.HasIndex(a => a.ReferenceNumber).IsUnique();
+                entity.HasIndex(a => a.RequestId).IsUnique().HasFilter("[RequestId] IS NOT NULL AND [Status] = 'Approved'");
+                entity.Property(a => a.SubsidyAmount).HasPrecision(18, 2);
+                entity.HasOne(a => a.Request).WithMany(r => r.AidRequests).HasForeignKey(a => a.RequestId).OnDelete(DeleteBehavior.NoAction);
+                entity.HasOne<Product>().WithMany().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.NoAction);
+                entity.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.NoAction);
+                entity.HasOne<User>().WithMany().HasForeignKey(a => a.ReviewedByAdminId).OnDelete(DeleteBehavior.NoAction);
+            });
+
             modelBuilder.Entity<User>(entity =>
             {
                 entity.HasKey(u => u.UserId);
@@ -171,6 +183,7 @@ namespace Dawi.Data
                 entity.Property(p => p.OriginalPharmacyPrice).HasPrecision(18, 2);
                 entity.Property(p => p.SellerPrice).HasPrecision(18, 2);
                 entity.Property(p => p.ShippingFee).HasPrecision(18, 2);
+                entity.Property(p => p.PharmacyCommission).HasPrecision(18, 2);
                 entity.Property(p => p.PlatformFee).HasPrecision(18, 2);
                 entity.Property(p => p.PharmacyPurchaseCost).HasPrecision(18, 2);
                 entity.Property(p => p.FinalBeneficiaryPrice).HasPrecision(18, 2);

@@ -36,7 +36,7 @@ namespace Dawi.Controllers
             var baseQuery = _context.Products
                 .AsNoTracking()
                 .Include(p => p.Pharmacy)
-                .Where(p => p.Status == ProductStatus.Approved
+                .Where(p => p.Status == ProductStatus.Approved && (p.ListingFlow == ListingFlows.DirectC2C || (p.Pharmacy != null && p.Pharmacy.IsVerified))
                          && p.Quantity > 0
                          && p.ExpiryDate >= today);
 
@@ -154,7 +154,7 @@ namespace Dawi.Controllers
                 .Include(p => p.Pharmacy)
                 .FirstOrDefaultAsync(p =>
                     p.ProductId == id
-                    && p.Status == ProductStatus.Approved
+                    && p.Status == ProductStatus.Approved && (p.ListingFlow == ListingFlows.DirectC2C || (p.Pharmacy != null && p.Pharmacy.IsVerified))
                     && p.ExpiryDate >= today);
 
             if (product == null)

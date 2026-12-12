@@ -30,6 +30,7 @@ namespace Dawi.Services
         private const int MaxCodesPerHour = 5;
 
         private readonly DawiContext _context;
+        private static readonly byte[] FallbackSecret = RandomNumberGenerator.GetBytes(32);
         private readonly byte[] _secret;
 
         public OtpService(DawiContext context, IConfiguration configuration, ILogger<OtpService> logger)
@@ -39,7 +40,7 @@ namespace Dawi.Services
             var configuredSecret = configuration["Otp:Secret"];
             if (string.IsNullOrWhiteSpace(configuredSecret))
             {
-                _secret = RandomNumberGenerator.GetBytes(32);
+                _secret = FallbackSecret;
                 logger.LogWarning(
                     "Otp:Secret غير مهيأ. تم توليد مفتاح مؤقت لهذه الجلسة؛ الأكواد الحالية ستصبح غير صالحة بعد إعادة التشغيل.");
             }

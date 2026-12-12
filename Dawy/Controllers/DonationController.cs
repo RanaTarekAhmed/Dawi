@@ -112,12 +112,45 @@ namespace Dawi.Controllers
             });
         }
 
+        private IQueryable<Product> EditableListings() => _context.Products.Where(p =>
+            p.DonorId == CurrentUserId && (p.Status == ProductStatus.AdminPending || p.Status == ProductStatus.Pending));
+
+        [HttpGet, Authorize(Roles = Roles.Donor)]
+        public async Task<IActionResult> Edit(int id)
+        {
+            var p = await EditableListings().AsNoTracking().FirstOrDefaultAsync(p => p.ProductId == id);
+            if (p == null) return NotFound();
+            ViewBag.EditId = id;
+            await LoadDonationFormLookupsAsync(p.PharmacyId);
+            return View("Create", new ProductViewModel {
+                ProductName = p.ProductName, TargetAudience = p.TargetAudience, Category = p.Category,
+                SubCategory = p.SubCategory, Quantity = p.Quantity, ExpiryDate = p.ExpiryDate.ToDateTime(TimeOnly.MinValue),
+                PharmacyId = p.PharmacyId, IsFreeDonation = p.SellerPrice == 0, OriginalPharmacyPrice = p.OriginalPharmacyPrice,
+                SellerPrice = p.SellerPrice, Governorate = p.Governorate, SellerPickupAddress = p.SellerPickupAddress
+            });
+        }
+
+        [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = Roles.Donor)]
+        public Task<IActionResult> Edit(int id, ProductViewModel model, IFormFile? imageFile) =>
+            SaveListing(model, imageFile, id);
+
         // POST: /Donation/Create
         [HttpPost]
         [Authorize(Roles = Roles.Donor)]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(ProductViewModel model, IFormFile? imageFile)
+        public Task<IActionResult> Create(ProductViewModel model, IFormFile? imageFile) => SaveListing(model, imageFile, null);
+
+        private async Task<IActionResult> SaveListing(ProductViewModel model, IFormFile? imageFile, int? editId)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            Product? existing = null;
+            if (editId.HasValue)
+            {
+                existing = await EditableListings().FirstOrDefaultAsync(p => p.ProductId == editId);
+                if (existing == null) return NotFound();
+                ViewBag.EditId = editId;
+            }
+
             if (!string.IsNullOrWhiteSpace(model.ProductName) &&
                 ProhibitedKeywords.Any(k => model.ProductName.Contains(k, StringComparison.OrdinalIgnoreCase)))
             {
@@ -212,6 +245,8 @@ namespace Dawi.Controllers
 
             var effectiveSellerPrice = model.IsFreeDonation ? 0m : model.SellerPrice;
             var pricing = _pricingCalculator.Calculate(listingFlow, model.OriginalPharmacyPrice, effectiveSellerPrice);
+            if (!model.IsFreeDonation && pricing.SellerPrice <= 0)
+                ModelState.AddModelError(nameof(model.SellerPrice), "أدخل سعراً موجباً للعرض المخفض أو اختر التبرع المجاني.");
             if (!pricing.IsValid)
             {
                 ModelState.AddModelError(nameof(model.SellerPrice), pricing.ErrorMessage ?? "بيانات التسعير غير صالحة.");
@@ -220,7 +255,7 @@ namespace Dawi.Controllers
             if (!ModelState.IsValid)
             {
                 await LoadDonationFormLookupsAsync(model.PharmacyId);
-                return View(model);
+                return View("Create", model);
             }
 
             string? imageUrl = null;
@@ -233,7 +268,7 @@ namespace Dawi.Controllers
                 {
                     ModelState.AddModelError("imageFile", "يرجى رفع صورة بصيغة صحيحة (JPG, PNG, WEBP).");
                     await LoadDonationFormLookupsAsync(model.PharmacyId);
-                    return View(model);
+                    return View("Create", model);
                 }
 
                 var webRoot = string.IsNullOrWhiteSpace(_webHostEnvironment.WebRootPath)
@@ -253,37 +288,25 @@ namespace Dawi.Controllers
                 imageUrl = "/images/products/" + uniqueFileName;
             }
 
-            var product = new Product
-            {
-                DonorId = CurrentUserId,
-                ProductName = model.ProductName.Trim(),
-                TargetAudience = model.TargetAudience.Trim(),
-                Category = model.Category.Trim(),
-                SubCategory = string.IsNullOrWhiteSpace(model.SubCategory) ? null : model.SubCategory.Trim(),
-                ListingFlow = listingFlow,
-                OriginalPharmacyPrice = pricing.OriginalPrice,
-                SellerPrice = pricing.SellerPrice,
-                ShippingFee = pricing.ShippingFee,
-                PlatformFee = pricing.PlatformFee,
-                PharmacyPurchaseCost = pricing.PharmacyPurchaseCost,
-                FinalBeneficiaryPrice = pricing.FinalBeneficiaryPrice,
-                Governorate = resolvedGovernorate,
-                SellerPickupAddress = string.IsNullOrWhiteSpace(model.SellerPickupAddress)
-                    ? null
-                    : model.SellerPickupAddress.Trim(),
-                Quantity = model.Quantity,
-                ExpiryDate = DateOnly.FromDateTime(model.ExpiryDate),
-                ProductImageUrl = imageUrl,
-                PharmacyId = pharmacy?.PharmacyId,
-                Status = ProductStatus.AdminPending,
-                CreatedAt = DateTime.UtcNow
-            };
-
-            _context.Products.Add(product);
+            var product = existing ?? new Product { DonorId = CurrentUserId, CreatedAt = DateTime.UtcNow };
+            product.ProductName = model.ProductName.Trim();
+            product.TargetAudience = model.TargetAudience;
+            product.Category = model.Category;
+            product.SubCategory = model.SubCategory;
+            product.ListingFlow = listingFlow;
+            pricing.ApplyTo(product);
+            product.Governorate = resolvedGovernorate;
+            product.SellerPickupAddress = model.SellerPickupAddress?.Trim();
+            product.Quantity = model.Quantity;
+            product.ExpiryDate = DateOnly.FromDateTime(model.ExpiryDate);
+            product.ProductImageUrl = imageUrl ?? product.ProductImageUrl;
+            product.PharmacyId = pharmacy?.PharmacyId;
+            product.Status = ProductStatus.AdminPending;
+            if (existing == null) _context.Products.Add(product);
             await _context.SaveChangesAsync();
 
             await WriteAuditAsync(
-                "DonationCreated",
+                existing == null ? "DonationCreated" : "DonationEdited",
                 nameof(Product),
                 product.ProductId,
                 $"Product: {product.ProductName}, Audience: {product.TargetAudience}, Flow: {product.ListingFlow}, Qty: {product.Quantity}, FinalPrice: {product.FinalBeneficiaryPrice:0.00}");
@@ -299,6 +322,7 @@ namespace Dawi.Controllers
                 "/Admin/Products");
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             await _notificationService.DispatchQueuedAsync();
 
             TempData["SuccessMessage"] = listingFlow == ListingFlows.DirectC2C && pharmacy == null
@@ -314,6 +338,7 @@ namespace Dawi.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ConfirmDirectDelivery(int requestId)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var request = await _context.Requests
                 .Include(r => r.Product)
                 .FirstOrDefaultAsync(r => r.RequestId == requestId && r.Product.DonorId == CurrentUserId);
@@ -327,7 +352,7 @@ namespace Dawi.Controllers
                 return RedirectToAction(nameof(Details), new { id = request.ProductId });
             }
 
-            if (request.RejectionReason != null || request.CollectedAt != null)
+            if (request.Status == RequestStatus.Cancelled || request.Status == RequestStatus.Rejected || request.RejectionReason != null || request.CollectedAt != null)
             {
                 TempData["ErrorMessage"] = "لا يمكن تأكيد تسليم هذا الطلب.";
                 return RedirectToAction(nameof(Details), new { id = request.ProductId });
@@ -351,6 +376,7 @@ namespace Dawi.Controllers
                 "/Request/MyRequests");
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             await _notificationService.DispatchQueuedAsync();
             TempData["SuccessMessage"] = "تم تأكيد التسليم المباشر بنجاح.";
             return RedirectToAction(nameof(Details), new { id = request.ProductId });
@@ -392,8 +418,18 @@ namespace Dawi.Controllers
             await using var transaction = await _context.Database.BeginTransactionAsync();
 
             var cleanReason = reason.Trim();
-            request.Status = RequestStatus.Rejected;
-            request.RejectionReason = cleanReason;
+            var updatedRows = await _context.Requests
+                .Where(r => r.RequestId == request.RequestId && !r.IsPaid && r.CollectedAt == null
+                    && (r.Status == RequestStatus.Pending || r.Status == RequestStatus.Approved))
+                .ExecuteUpdateAsync(update => update.SetProperty(r => r.Status, RequestStatus.Rejected)
+                    .SetProperty(r => r.RejectionReason, cleanReason));
+            if (updatedRows != 1)
+            {
+                TempData["ErrorMessage"] = "تغيّرت حالة الطلب ولا يمكن إرجاع الكمية.";
+                return RedirectToAction(nameof(Details), new { id = request.ProductId });
+            }
+            await SolidarityFund.ReleaseAsync(_context, request.RequestId);
+
 
             await _context.Products
                 .Where(p => p.ProductId == request.ProductId)

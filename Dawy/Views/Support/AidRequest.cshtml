@@ -1,0 +1,42 @@
+@model Dawi.ViewModels.AidApplication
+@{ ViewData["Title"] = "طلب دعم دوائي"; }
+<div class="row justify-content-center"><div class="col-lg-8">
+<h1 class="h3 text-teal">طلب دعم دوائي</h1>
+<form asp-action="AidRequest" method="post" enctype="multipart/form-data" class="dawy-card p-4">
+    <div asp-validation-summary="All" class="alert alert-danger"></div>
+    <div class="mb-3"><label asp-for="FullName" class="form-label">الاسم الكامل</label>
+        <input asp-for="FullName" class="form-control" />
+    </div>
+    <div class="mb-3"><label asp-for="Email" class="form-label">البريد الإلكتروني</label>
+        <input asp-for="Email" type="email" class="form-control" />
+    </div>
+    <div class="mb-3"><label asp-for="PhoneNumber" class="form-label">رقم الهاتف</label>
+        <input asp-for="PhoneNumber" type="tel" class="form-control" />
+    </div>
+    <div class="mb-3"><label asp-for="Governorate" class="form-label">المحافظة</label>
+        <select asp-for="Governorate" class="form-select"><option value="">اختر المحافظة</option>
+            @foreach (var gov in EgyptianGovernorates.All) { <option value="@gov">@gov</option> }
+        </select>
+    </div>
+    <div class="mb-3"><label asp-for="Address" class="form-label">عنوان المنزل بالتفصيل</label>
+        <textarea asp-for="Address" class="form-control" rows="3"></textarea>
+    </div>
+    @if (Model.Orders.Count > 0)
+    {
+    <div class="mb-3"><label asp-for="RequestId" class="form-label">طلب غير مدفوع (اختياري)</label>
+        <select asp-for="RequestId" class="form-select"><option value="">طلب دعم مستقل</option>
+            @foreach (var order in Model.Orders) { <option value="@order.RequestId">#@order.RequestId — @order.Product.ProductName (@order.FeeAmount ج.م)</option> }
+        </select>
+    </div>
+    }
+    <div class="mb-3"><label asp-for="RequestedProductName" class="form-label">اسم الدواء المطلوب</label>
+        <input asp-for="RequestedProductName" class="form-control" />
+    </div>
+    <div class="mb-3"><label asp-for="FinancialNotes" class="form-label">لماذا تحتاج إلى الدعم؟</label>
+        <textarea asp-for="FinancialNotes" class="form-control" rows="3"></textarea>
+    </div>
+    <div class="mb-3"><label asp-for="Prescription" class="form-label">الروشتة الطبية (JPG أو PNG أو PDF، حتى 5 ميجابايت)</label>
+        <input asp-for="Prescription" type="file" accept=".jpg,.jpeg,.png,.pdf" required class="form-control" />
+    </div>
+    <button class="btn btn-teal">إرسال طلب الدعم</button>
+</form></div></div>

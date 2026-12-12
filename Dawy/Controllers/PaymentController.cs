@@ -33,9 +33,10 @@ namespace Dawi.Controllers
 
             var payments = await _context.Requests
                 .AsNoTracking()
+                .Include(r => r.AidRequests)
                 .Include(r => r.Product)
                     .ThenInclude(p => p.Pharmacy)
-                .Where(r => r.BeneficiaryId == userId && (r.FeeAmount > 0 || r.ShippingFee > 0 || r.IsPaid))
+                .Where(r => r.BeneficiaryId == userId)
                 .OrderByDescending(r => r.RequestDate)
                 .ToListAsync();
 
@@ -53,6 +54,7 @@ namespace Dawi.Controllers
 
             var payment = await _context.Requests
                 .AsNoTracking()
+                .Include(r => r.AidRequests)
                 .Include(r => r.Product)
                     .ThenInclude(p => p.Pharmacy)
                 .FirstOrDefaultAsync(r => r.RequestId == id && r.BeneficiaryId == userId);
@@ -74,7 +76,9 @@ namespace Dawi.Controllers
         {
             var userId = CurrentUserId;
 
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var request = await _context.Requests
+                .Include(r => r.AidRequests)
                 .Include(r => r.Product)
                     .ThenInclude(p => p.Pharmacy)
                 .FirstOrDefaultAsync(r => r.RequestId == id && r.BeneficiaryId == userId);
@@ -82,7 +86,7 @@ namespace Dawi.Controllers
             if (request == null)
                 return NotFound();
 
-            if (request.IsPaid || request.RejectionReason != null || request.CollectedAt != null || request.Status == RequestStatus.Cancelled)
+            if (request.IsPaid || request.Status == RequestStatus.Cancelled || request.Status == RequestStatus.Rejected || request.RejectionReason != null || request.CollectedAt != null || request.Status == RequestStatus.Cancelled)
             {
                 TempData["ErrorMessage"] = "لا يمكن تعديل طريقة التوصيل لهذا الطلب.";
                 return RedirectToAction(nameof(Index));
@@ -129,9 +133,21 @@ namespace Dawi.Controllers
                 : null;
 
             request.ShippingFee = orderPricing.ShippingFee;
-            request.FeeAmount = orderPricing.TotalFee;
+            var aid = request.AidRequests.SingleOrDefault(a => a.Status == AidStatuses.Approved);
+            if (aid != null)
+            {
+                var subsidy = Math.Round(orderPricing.TotalFee * aid.DiscountPercent / 100m, 2, MidpointRounding.AwayFromZero);
+                if (!await SolidarityFund.CanAllocateAsync(_context, subsidy - aid.SubsidyAmount))
+                {
+                    TempData["ErrorMessage"] = "لا يغطي رصيد الصندوق زيادة الدعم المطلوبة لهذه الطريقة.";
+                    return RedirectToAction(nameof(Index));
+                }
+                aid.SubsidyAmount = subsidy;
+            }
+            request.FeeAmount = orderPricing.TotalFee - (aid?.SubsidyAmount ?? 0);
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             TempData["SuccessMessage"] = $"تم تحديث طريقة التوصيل لـ '{request.Product.ProductName}' — الإجمالي المحدث: {request.FeeAmount:0.00} ج.م.";
             return RedirectToAction(nameof(Index));
@@ -146,6 +162,7 @@ namespace Dawi.Controllers
             var updated = await _context.Requests
                 .Where(r => r.RequestId == id
                          && r.BeneficiaryId == userId
+                         && r.Status != RequestStatus.Cancelled && r.Status != RequestStatus.Rejected
                          && !r.IsPaid
                          && r.RejectionReason == null
                          && r.CollectedAt == null

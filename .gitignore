@@ -62,6 +62,7 @@ App_Data/
 # -------------------------
 # Runtime uploads (user data - never commit)
 # -------------------------
+Dawy/uploads/aid-prescriptions/
 Dawy/wwwroot/uploads/*
 !Dawy/wwwroot/uploads/.gitkeep
 Dawy/wwwroot/[Ii]mages/products/*

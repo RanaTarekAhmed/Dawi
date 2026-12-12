@@ -28,15 +28,23 @@ namespace Dawi.Services
                 ? Path.Combine(environment.ContentRootPath, "wwwroot")
                 : environment.WebRootPath;
 
-            var uploadsFolder = Path.Combine(webRoot, "uploads", folder);
+            var uploadsFolder = folder == "aid-prescriptions"
+                ? Path.Combine(environment.ContentRootPath, "uploads", folder)
+                : Path.Combine(webRoot, "uploads", folder);
             Directory.CreateDirectory(uploadsFolder);
 
             var fileName = $"{Guid.NewGuid():N}{extension}";
             var filePath = Path.Combine(uploadsFolder, fileName);
 
-            await using (var stream = new FileStream(filePath, FileMode.Create))
+            try
             {
+                await using var stream = new FileStream(filePath, FileMode.CreateNew);
                 await file.CopyToAsync(stream);
+            }
+            catch
+            {
+                File.Delete(filePath);
+                throw;
             }
 
             return ("/uploads/" + folder + "/" + fileName, null);

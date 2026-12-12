@@ -4,6 +4,8 @@
 <div class="row g-4">
     <div class="col-lg-3">@await Html.PartialAsync("_AdminSidebar")</div>
     <div class="col-lg-9">
+        <partial name="_FinanceSummary" model="(Dawi.ViewModels.FinanceSummary)ViewBag.Finance" />
+        <a class="btn btn-outline-teal mb-4" asp-action="Finance">فتح السجل المالي</a>
         <h2 class="text-teal fw-bold mb-4">إحصائيات المنصة</h2>
         <div class="row g-3">
             <div class="col-md-6 col-xl-4"><div class="dawy-card dawy-stat-card p-4 h-100"><div class="text-muted">إجمالي المستخدمين</div><h2 class="text-teal fw-bold" data-dawy-counter>@ViewBag.TotalUsers</h2><a asp-action="Users">إدارة المستخدمين</a></div></div>

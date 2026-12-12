@@ -62,8 +62,7 @@ namespace Dawi.Controllers
             PopulateProductDisplayFields(model, product);
 
             if (model.RequiresPrescription &&
-                model.PrescriptionImage == null &&
-                string.IsNullOrWhiteSpace(model.PrescriptionImageUrl))
+                model.PrescriptionImage is not { Length: > 0 })
             {
                 ModelState.AddModelError(
                     nameof(model.PrescriptionImage),
@@ -152,6 +151,7 @@ namespace Dawi.Controllers
             var reserved = await _context.Products
                 .Where(p => p.ProductId == model.ProductId &&
                             p.Status == ProductStatus.Approved &&
+                            (p.ListingFlow == ListingFlows.DirectC2C || (p.Pharmacy != null && p.Pharmacy.IsVerified)) &&
                             p.Quantity >= model.Quantity)
                 .ExecuteUpdateAsync(update => update.SetProperty(
                     p => p.Quantity, p => p.Quantity - model.Quantity));
@@ -297,8 +297,18 @@ namespace Dawi.Controllers
 
             await using var transaction = await _context.Database.BeginTransactionAsync();
 
-            request.Status = RequestStatus.Cancelled;
+            var updatedRows = await _context.Requests
+                .Where(r => r.RequestId == request.RequestId && !r.IsPaid && r.CollectedAt == null && r.CollectionDate == null
+                    && (r.Status == RequestStatus.Pending || r.Status == RequestStatus.Approved))
+                .ExecuteUpdateAsync(update => update.SetProperty(r => r.Status, RequestStatus.Cancelled));
+            if (updatedRows != 1)
+            {
+                TempData["Error"] = "تغيّرت حالة الطلب ولا يمكن إرجاع الكمية.";
+                return RedirectToAction(nameof(MyRequests));
+            }
+            await SolidarityFund.ReleaseAsync(_context, request.RequestId);
             await ReturnToStockAsync(request.ProductId, request.RequestedQuantity);
+
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -341,12 +351,12 @@ namespace Dawi.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ConfirmPickup(int id)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var request = await GetMyPharmacyRequestAsync(id);
             if (request == null)
                 return NotFound();
 
-            if (request.RejectionReason != null ||
-                request.CollectedAt != null ||
+            if (request.RejectionReason != null || request.CollectedAt != null ||
                 (request.Status != RequestStatus.Approved &&
                  request.Status != RequestStatus.Pending))
             {
@@ -382,6 +392,7 @@ namespace Dawi.Controllers
             }
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             await _notificationService.DispatchQueuedAsync();
 
             TempData["Success"] = "تم تأكيد تسليم الطلب للمستفيد.";
@@ -414,8 +425,18 @@ namespace Dawi.Controllers
             await using var transaction = await _context.Database.BeginTransactionAsync();
 
             var cleanReason = reason.Trim();
-            request.Status = RequestStatus.Rejected;
-            request.RejectionReason = cleanReason;
+            var updatedRows = await _context.Requests
+                .Where(r => r.RequestId == request.RequestId && !r.IsPaid && r.CollectedAt == null
+                    && (r.Status == RequestStatus.Pending || r.Status == RequestStatus.Approved))
+                .ExecuteUpdateAsync(update => update.SetProperty(r => r.Status, RequestStatus.Rejected)
+                    .SetProperty(r => r.RejectionReason, cleanReason));
+            if (updatedRows != 1)
+            {
+                TempData["Error"] = "تغيّرت حالة الطلب ولا يمكن إرجاع الكمية.";
+                return RedirectToAction(nameof(PharmacyRequests));
+            }
+            await SolidarityFund.ReleaseAsync(_context, request.RequestId);
+
 
             await ReturnToStockAsync(request.ProductId, request.RequestedQuantity);
 
@@ -482,6 +503,7 @@ namespace Dawi.Controllers
                 .FirstOrDefaultAsync(p =>
                     p.ProductId == productId &&
                     p.Status == ProductStatus.Approved &&
+                    (p.ListingFlow == ListingFlows.DirectC2C || (p.Pharmacy != null && p.Pharmacy.IsVerified)) &&
                     p.Quantity > 0 &&
                     p.ExpiryDate >= today);
         }

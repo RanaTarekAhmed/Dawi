@@ -42,6 +42,82 @@ namespace Dawi.Controllers
             }
         }
 
+        private async Task<List<Request>> EligibleOrdersAsync()
+        {
+            if (!User.IsInRole(Roles.Beneficiary) || CurrentUserId is not int userId) return [];
+            return await _context.Requests.AsNoTracking().Include(r => r.Product)
+                .Where(r => r.BeneficiaryId == userId && !r.IsPaid && r.FeeAmount > 0 && r.CollectedAt == null &&
+                    (r.Status == RequestStatus.Pending || r.Status == RequestStatus.Approved) &&
+                    !r.AidRequests.Any(a => a.Status != AidStatuses.Rejected))
+                .OrderByDescending(r => r.RequestDate).ToListAsync();
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> AidRequest()
+        {
+            var user = CurrentUserId is int id ? await _context.Users.FindAsync(id) : null;
+            return View(new AidApplication {
+                FullName = user?.FullName ?? "", Email = user?.Email ?? "", PhoneNumber = user?.PhoneNumber ?? "",
+                Orders = await EligibleOrdersAsync()
+            });
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> AidRequest(AidApplication model)
+        {
+            await using var tx = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            model.Orders = await EligibleOrdersAsync();
+            var order = model.Orders.FirstOrDefault(r => r.RequestId == model.RequestId);
+            if (model.RequestId.HasValue && order == null)
+                ModelState.AddModelError(nameof(model.RequestId), "هذا الطلب غير متاح للدعم.");
+            if (order == null && string.IsNullOrWhiteSpace(model.RequestedProductName))
+                ModelState.AddModelError(nameof(model.RequestedProductName), "أدخل اسم الدواء أو اختر طلباً.");
+            if (!EgyptianGovernorates.IsValid(model.Governorate))
+                ModelState.AddModelError(nameof(model.Governorate), "اختر محافظة صحيحة.");
+            if (!ModelState.IsValid) return View(model);
+
+            var now = DateTime.UtcNow;
+            string reference;
+            do
+            {
+                var suffix = System.Security.Cryptography.RandomNumberGenerator.GetString("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 4);
+                reference = $"AID-{now:yyyyMMdd}-{suffix}";
+            } while (await _context.AidRequests.AnyAsync(a => a.ReferenceNumber == reference));
+
+            var (url, error) = await DocumentUploader.SaveAsync(model.Prescription, _environment, "aid-prescriptions", "الروشتة");
+            if (error != null)
+            {
+                ModelState.AddModelError(nameof(model.Prescription), error);
+                return View(model);
+            }
+
+            try
+            {
+                _context.AidRequests.Add(new Models.AidRequest {
+                    ReferenceNumber = reference, UserId = CurrentUserId, FullName = model.FullName.Trim(),
+                    Email = model.Email.Trim(), PhoneNumber = model.PhoneNumber.Trim(), Governorate = model.Governorate,
+                    Address = model.Address.Trim(), RequestedProductName = order?.Product.ProductName ?? model.RequestedProductName!.Trim(),
+                    RequestId = order?.RequestId, ProductId = order?.ProductId, PrescriptionUrl = url!,
+                    FinancialNotes = model.FinancialNotes.Trim(), CreatedAt = now
+                });
+                await _notificationService.QueueRoleAsync(Roles.Admin, "طلب دعم دوائي جديد", $"طلب رقم {reference} ينتظر المراجعة.", "/Admin/AidRequests");
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+            }
+            catch
+            {
+                System.IO.File.Delete(Path.Combine(_environment.ContentRootPath, "uploads", "aid-prescriptions", Path.GetFileName(url!)));
+                throw;
+            }
+            await _notificationService.DispatchQueuedAsync();
+            TempData["AidReference"] = reference;
+            return RedirectToAction(nameof(AidConfirmation));
+        }
+
+        [HttpGet]
+        public IActionResult AidConfirmation() => TempData.Peek("AidReference") is string reference
+            ? View(model: reference) : RedirectToAction(nameof(AidRequest));
+
         // ---------------------- Complaints ----------------------
 
         [HttpGet]

@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "تفاصيل الدفع";
     var isDirectNoPharmacy = Model.Product != null && Model.Product.ListingFlow == Dawi.Models.ListingFlows.DirectC2C && !Model.Product.PharmacyId.HasValue;
-    var canPay = !Model.IsPaid
+    var canPay = Model.Status != RequestStatus.Cancelled && Model.Status != RequestStatus.Rejected && !Model.IsPaid
                  && Model.RejectionReason == null
                  && Model.CollectedAt == null
                  && Model.FeeAmount > 0
@@ -27,7 +27,8 @@
                     <h2 class="fw-bold text-teal mb-0">@Model.FeeAmount.ToString("0.00") ج.م</h2>
                 </div>
                 <div>
-                    @if (Model.RejectionReason != null)
+                    @if (Model.Status == RequestStatus.Cancelled) { <span class="badge-rejected">طلب ملغى</span> }
+                    else if (Model.RejectionReason != null)
                     {
                         <span class="badge-rejected">طلب مرفوض</span>
                     }
@@ -37,7 +38,7 @@
                     }
                     else if (Model.FeeAmount <= 0)
                     {
-                        <span class="badge bg-light text-dark border px-3 py-2">مجاني</span>
+                        <span class="badge dawy-surface-alt dawy-theme-text border px-3 py-2">مجاني</span>
                     }
                     else
                     {
@@ -46,21 +47,22 @@
                 </div>
             </div>
 
+            <partial name="_OrderPricing" model="Model" />
             <table class="table table-bordered align-middle mb-4">
                 <tr>
-                    <th class="bg-light w-35">اسم الدواء</th>
+                    <th class="dawy-surface-alt w-35">اسم الدواء</th>
                     <td class="fw-bold">@Model.Product?.ProductName</td>
                 </tr>
                 <tr>
-                    <th class="bg-light">الفئة</th>
+                    <th class="dawy-surface-alt">الفئة</th>
                     <td>@Model.Product?.Category</td>
                 </tr>
                 <tr>
-                    <th class="bg-light">الكمية المطلوبة</th>
+                    <th class="dawy-surface-alt">الكمية المطلوبة</th>
                     <td>@Model.RequestedQuantity عبوة</td>
                 </tr>
                 <tr>
-                    <th class="bg-light">طريقة الاستلام / التوصيل</th>
+                    <th class="dawy-surface-alt">طريقة الاستلام / التوصيل</th>
                     <td>
                         @Dawi.Models.DeliveryMethods.GetLabel(Model.DeliveryMethod)
                         @if (!string.IsNullOrWhiteSpace(Model.Governorate))
@@ -70,15 +72,15 @@
                     </td>
                 </tr>
                 <tr>
-                    <th class="bg-light">رسوم الشحن</th>
+                    <th class="dawy-surface-alt">رسوم الشحن</th>
                     <td>@Model.ShippingFee.ToString("0.00") ج.م</td>
                 </tr>
                 <tr>
-                    <th class="bg-light">تاريخ الطلب</th>
+                    <th class="dawy-surface-alt">تاريخ الطلب</th>
                     <td dir="ltr" style="text-align: right;">@Model.RequestDate.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
                 </tr>
                 <tr>
-                    <th class="bg-light">موعد الاستلام المحدد</th>
+                    <th class="dawy-surface-alt">موعد الاستلام المحدد</th>
                     <td>
                         @if (Model.CollectionDate.HasValue)
                         {
@@ -93,7 +95,7 @@
                 @if (Model.CollectedAt.HasValue)
                 {
                     <tr>
-                        <th class="bg-light">تاريخ الاستلام الفعلي</th>
+                        <th class="dawy-surface-alt">تاريخ الاستلام الفعلي</th>
                         <td dir="ltr" style="text-align: right;">@Model.CollectedAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
                     </tr>
                 }

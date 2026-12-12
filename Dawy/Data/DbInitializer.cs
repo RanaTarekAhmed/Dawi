@@ -29,10 +29,10 @@ namespace Dawi.Data
             }
 
             // Idempotent data fixes for databases upgraded from earlier versions.
-            BackfillLegacyData(context);
+            BackfillLegacyData(context, services.GetRequiredService<Dawi.Services.IPricingCalculator>());
         }
 
-        private static void BackfillLegacyData(DawiContext context)
+        private static void BackfillLegacyData(DawiContext context, Dawi.Services.IPricingCalculator calculator)
         {
             var pharmaciesNeedingGov = context.Pharmacies
                 .Where(p => p.Governorate == string.Empty)
@@ -47,7 +47,8 @@ namespace Dawi.Data
             var productsNeedingMigration = context.Products
                 .Include(p => p.Pharmacy)
                 .Where(p => p.Governorate == string.Empty
-                         || (p.ListingFlow == ListingFlows.DirectC2C && p.ShippingFee > 0m))
+                         || p.ShippingFee > 0m || (p.ListingFlow == ListingFlows.PharmacyMediated
+                             && p.SellerPrice > 0 && p.FinalBeneficiaryPrice >= p.OriginalPharmacyPrice))
                 .ToList();
             foreach (var product in productsNeedingMigration)
             {
@@ -58,17 +59,17 @@ namespace Dawi.Data
                         : "القاهرة";
                 }
 
-                if (product.ListingFlow == ListingFlows.DirectC2C &&
-                    product.ShippingFee > 0m &&
-                    product.OriginalPharmacyPrice > 0m)
+                if (product.ShippingFee > 0 || product.FinalBeneficiaryPrice >= product.OriginalPharmacyPrice)
                 {
-                    product.ShippingFee = 0m;
-                    product.PlatformFee = product.SellerPrice > 0m
-                        ? Math.Round(product.OriginalPharmacyPrice * 0.05m, 2, MidpointRounding.AwayFromZero)
-                        : 0m;
-                    product.FinalBeneficiaryPrice = product.SellerPrice > 0m
-                        ? Math.Round(product.SellerPrice + product.PlatformFee, 2, MidpointRounding.AwayFromZero)
-                        : 0m;
+                    var pricing = calculator.Calculate(product.ListingFlow, product.OriginalPharmacyPrice, product.SellerPrice);
+                    if (pricing.IsValid)
+                    {
+                        product.PharmacyCommission = pricing.PharmacyCommission;
+                        product.PlatformFee = pricing.PlatformFee;
+                        product.PharmacyPurchaseCost = pricing.PharmacyPurchaseCost;
+                        product.FinalBeneficiaryPrice = pricing.FinalBeneficiaryPrice;
+                        product.ShippingFee = 0;
+                    }
                 }
             }
 
@@ -323,10 +324,10 @@ namespace Dawi.Data
                         ListingFlow = ListingFlows.PharmacyMediated,
                         OriginalPharmacyPrice = 100m,
                         SellerPrice = 30m,
-                        ShippingFee = 5m,
+                        PharmacyCommission = 5m,
                         PlatformFee = 5m,
                         PharmacyPurchaseCost = 40m,
-                        FinalBeneficiaryPrice = 100m,
+                        FinalBeneficiaryPrice = 40m,
                         Governorate = "القاهرة",
                         SellerPickupAddress = "شارع التسعين، التجمع الخامس، القاهرة",
                         Quantity = 10,
@@ -390,10 +391,10 @@ namespace Dawi.Data
                         ListingFlow = ListingFlows.PharmacyMediated,
                         OriginalPharmacyPrice = 100m,
                         SellerPrice = 30m,
-                        ShippingFee = 5m,
+                        PharmacyCommission = 5m,
                         PlatformFee = 5m,
                         PharmacyPurchaseCost = 40m,
-                        FinalBeneficiaryPrice = 100m,
+                        FinalBeneficiaryPrice = 40m,
                         Governorate = "القاهرة",
                         SellerPickupAddress = "شارع مصطفى النحاس، مدينة نصر، القاهرة",
                         Quantity = 8,

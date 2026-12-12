@@ -41,7 +41,7 @@ namespace Dawi.ViewModels
         [Display(Name = "صورة الروشتة")]
         public IFormFile? PrescriptionImage { get; set; }
 
-        [Url(ErrorMessage = "الرابط غير صالح.")]
+        [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever]
         public string? PrescriptionImageUrl { get; set; }
     }
 }

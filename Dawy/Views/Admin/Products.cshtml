@@ -38,6 +38,10 @@
             @if(!string.IsNullOrEmpty(p.RejectionReason)){<small class="d-block text-muted">السبب: @p.RejectionReason</small>}
         </td>
         <td>
+            @if (p.Status is ProductStatus.Pending or ProductStatus.AdminPending)
+            {
+                <button type="button" class="btn btn-outline-teal btn-sm mb-2" data-bs-toggle="modal" data-bs-target="#category-@p.ProductId">تعديل التصنيف / الصنف</button>
+            }
             @if(p.Status == Dawi.Models.ProductStatus.AdminPending)
             {
                 <div class="d-flex flex-column gap-2">
@@ -57,3 +61,38 @@
     </tr>
 }
 </tbody></table></div></div></div>
+
+@foreach (var p in Model.Where(p => p.Status is ProductStatus.Pending or ProductStatus.AdminPending))
+{
+    <div class="modal fade" id="category-@p.ProductId" tabindex="-1" aria-labelledby="categoryTitle-@p.ProductId">
+    <div class="modal-dialog"><form asp-action="UpdateProductCategory" asp-route-id="@p.ProductId" method="post" class="modal-content category-form">
+        <div class="modal-header"><h2 class="h5" id="categoryTitle-@p.ProductId">تعديل تصنيف @p.ProductName</h2></div>
+        <div class="modal-body"><label class="form-label">الفئة والتصنيف والتخصص
+            <select class="form-select classification">
+            @foreach (var c in MedicalCategories.AllDefinitions)
+            {
+                foreach (var sub in c.SubCategories.DefaultIfEmpty(""))
+                {
+                    <option data-audience="@c.Audience" data-category="@c.Name" data-sub="@sub" selected="@(c.Audience == p.TargetAudience && c.Name == p.Category && sub == (p.SubCategory ?? ""))">
+                        @MedicalCategories.Audiences.GetShortLabel(c.Audience) — @c.Name @sub
+                    </option>
+                }
+            }
+            </select></label>
+            <input type="hidden" name="targetAudience" /><input type="hidden" name="category" /><input type="hidden" name="subCategory" />
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">رجوع</button><button class="btn btn-teal">حفظ التصنيف</button></div>
+    </form></div></div>
+}
+@section Scripts {
+<script>
+    document.querySelectorAll('.category-form').forEach(form => {
+        form.addEventListener('submit', () => {
+            const selected = form.querySelector('.classification').selectedOptions[0].dataset;
+            form.elements.targetAudience.value = selected.audience;
+            form.elements.category.value = selected.category;
+            form.elements.subCategory.value = selected.sub;
+        });
+    });
+</script>
+}

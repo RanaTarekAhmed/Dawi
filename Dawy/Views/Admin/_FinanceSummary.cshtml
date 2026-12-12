@@ -1,0 +1,16 @@
+@model Dawi.ViewModels.FinanceSummary
+<section class="mb-3">
+<h2 class="h4 text-teal">الملخص المالي وعمولات المنصة</h2>
+<div class="row g-2">
+@foreach (var (label, value) in new[] {
+    ("إجمالي المبيعات المدفوعة", Model.Sales), ("عمولة المنصة (5%)", Model.Platform),
+    ("المصروف على الدعم", Model.Subsidies), ("رصيد صندوق دعم غير القادرين", Model.Balance),
+    ("عمولة الصيدليات (5%)", Model.Pharmacy), ("مستحقات البائعين", Model.Sellers), ("رسوم الشحن المحصّلة", Model.Shipping) })
+{
+    <div class="col-6 col-lg-4"><div class="dawy-card dawy-stat-card p-3 h-100">
+        <div class="small text-muted">@label</div><strong>@value.ToString("N2") ج.م</strong>
+    </div></div>
+}
+</div>
+<p class="mt-2">الطلبات المدفوعة <strong>@Model.Paid</strong> · بانتظار الدفع <strong>@Model.Unpaid</strong></p>
+</section>

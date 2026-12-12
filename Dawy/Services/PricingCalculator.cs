@@ -9,13 +9,25 @@ namespace Dawi.Services
         string ListingFlow,
         decimal OriginalPrice,
         decimal SellerPrice,
-        decimal ShippingFee,
+        decimal PharmacyCommission,
         decimal PlatformFee,
         decimal PharmacyPurchaseCost,
         decimal FinalBeneficiaryPrice,
         decimal SavingsAmount,
         int SavingsPercent,
-        bool HasMarketDiscount);
+        bool HasMarketDiscount)
+    {
+        public void ApplyTo(Product product)
+        {
+            product.OriginalPharmacyPrice = OriginalPrice;
+            product.SellerPrice = SellerPrice;
+            product.ShippingFee = 0;
+            product.PharmacyCommission = PharmacyCommission;
+            product.PlatformFee = PlatformFee;
+            product.PharmacyPurchaseCost = PharmacyPurchaseCost;
+            product.FinalBeneficiaryPrice = FinalBeneficiaryPrice;
+        }
+    }
 
     public sealed record DeliveryPricingResult(
         string DeliveryMethod,
@@ -36,11 +48,6 @@ namespace Dawi.Services
         DeliveryPricingResult CalculateOrderTotal(Product product, int quantity, string? deliveryMethod, string? destinationGovernorate);
     }
 
-    /// <summary>
-    /// Enforces Dual-Flow pricing rules and flat governorate shipping:
-    /// Flow A (PharmacyMediated): PharmacyPurchaseCost &lt;= 50% of OriginalPrice; paid resale = 100% OriginalPrice.
-    /// Flow B (DirectC2C): SellerPrice &lt;= 50% of OriginalPrice + 5% PlatformFee; flat shipping added per delivery choice.
-    /// </summary>
     public sealed class PricingCalculator : IPricingCalculator
     {
         public PricingOptions Options { get; }
@@ -65,101 +72,24 @@ namespace Dawi.Services
             originalPrice = Round2(originalPrice);
             sellerPrice = Round2(sellerPrice);
 
-            // Free charity donation (SellerPrice == 0)
-            if (sellerPrice == 0m)
-            {
-                return new PricingBreakdown(
-                    IsValid: true,
-                    ErrorMessage: null,
-                    ListingFlow: normalizedFlow,
-                    OriginalPrice: originalPrice,
-                    SellerPrice: 0m,
-                    ShippingFee: 0m,
-                    PlatformFee: 0m,
-                    PharmacyPurchaseCost: 0m,
-                    FinalBeneficiaryPrice: 0m,
-                    SavingsAmount: 0m,
-                    SavingsPercent: 0,
-                    HasMarketDiscount: false);
-            }
-
-            if (originalPrice <= 0m)
-            {
+            var viaPharmacy = normalizedFlow == ListingFlows.PharmacyMediated;
+            var sellerCap = viaPharmacy ? Options.MaxMedicineSellerPercent : Options.MaxDeviceSellerPercent;
+            if (sellerPrice > originalPrice * sellerCap / 100m)
                 return Fail(normalizedFlow, originalPrice, sellerPrice,
-                    "يجب إدخال السعر الرسمي/الأصلي بالصيدلية عند تحديد سعر للعرض.");
-            }
+                    $"يجب ألا يتجاوز سعر البائع {sellerCap:0.#}% من السعر الأصلي.");
 
-            if (normalizedFlow == ListingFlows.PharmacyMediated)
-            {
-                var maxSellerAmount = Round2(originalPrice * (Options.MaxMedicineSellerPercent / 100m));
-                if (sellerPrice > maxSellerAmount)
-                {
-                    return Fail(normalizedFlow, originalPrice, sellerPrice,
-                        $"في مسار الأدوية عبر الصيدلية، الحد الأقصى لمستحق المتبرع/البائع هو {Options.MaxMedicineSellerPercent:0.#}% ({maxSellerAmount:0.00} ج.م).");
-                }
+            var platformRate = viaPharmacy ? Options.MedicinePlatformPercent : Options.DevicePlatformPercent;
+            var platform = sellerPrice == 0 ? 0 : Round2(originalPrice * platformRate / 100m);
+            var pharmacy = sellerPrice == 0 || !viaPharmacy ? 0 : Round2(originalPrice * Options.PharmacyCommissionPercent / 100m);
+            var total = sellerPrice + pharmacy + platform;
+            if (sellerPrice > 0 && (total >= originalPrice ||
+                (viaPharmacy && total > originalPrice * Options.MaxMedicineBeneficiaryPercent / 100m)))
+                return Fail(normalizedFlow, originalPrice, sellerPrice, "اخفض سعر البائع ليظل سعر المستفيد ضمن الحد المسموح بعد التقريب.");
 
-                var shippingFee = Round2(originalPrice * (Options.MedicineShippingPercent / 100m));
-                var platformFee = Round2(originalPrice * (Options.MedicinePlatformPercent / 100m));
-                var pharmacyCost = Round2(sellerPrice + shippingFee + platformFee);
-                var maxPharmacyCap = Round2(originalPrice * (Options.MaxMedicinePharmacyCapPercent / 100m));
-
-                if (pharmacyCost > maxPharmacyCap)
-                {
-                    return Fail(normalizedFlow, originalPrice, sellerPrice,
-                        $"تكلفة شراء الصيدلية ({pharmacyCost:0.00} ج.م) تتجاوز الحد الأقصى المسموح به ({Options.MaxMedicinePharmacyCapPercent:0.#}% = {maxPharmacyCap:0.00} ج.م).");
-                }
-
-                // Pharmacies dispense paid medicines at 100% official retail price (flat shipping added on home delivery).
-                return new PricingBreakdown(
-                    IsValid: true,
-                    ErrorMessage: null,
-                    ListingFlow: normalizedFlow,
-                    OriginalPrice: originalPrice,
-                    SellerPrice: sellerPrice,
-                    ShippingFee: shippingFee,
-                    PlatformFee: platformFee,
-                    PharmacyPurchaseCost: pharmacyCost,
-                    FinalBeneficiaryPrice: originalPrice,
-                    SavingsAmount: 0m,
-                    SavingsPercent: 0,
-                    HasMarketDiscount: false);
-            }
-            else
-            {
-                var maxDeviceSeller = Round2(originalPrice * (Options.MaxDeviceSellerPercent / 100m));
-                if (sellerPrice > maxDeviceSeller)
-                {
-                    return Fail(normalizedFlow, originalPrice, sellerPrice,
-                        $"في مسار الأجهزة والمستلزمات المباشر (C2C)، الحد الأقصى لسعر البائع هو {Options.MaxDeviceSellerPercent:0.#}% ({maxDeviceSeller:0.00} ج.م).");
-                }
-
-                var platformFee = Round2(originalPrice * (Options.DevicePlatformPercent / 100m));
-                var shippingFee = Round2(Options.SelfPickupShippingFee);
-                var finalBeneficiaryPrice = Round2(sellerPrice + platformFee + shippingFee);
-
-                if (finalBeneficiaryPrice >= originalPrice)
-                {
-                    return Fail(normalizedFlow, originalPrice, sellerPrice,
-                        "السعر الأساسي للمستفيد في المسار المباشر يجب أن يكون أقل من السعر الأصلي بالسوق.");
-                }
-
-                var savingsAmount = Round2(originalPrice - finalBeneficiaryPrice);
-                var savingsPercent = (int)Math.Round(savingsAmount / originalPrice * 100m, 0, MidpointRounding.AwayFromZero);
-
-                return new PricingBreakdown(
-                    IsValid: true,
-                    ErrorMessage: null,
-                    ListingFlow: normalizedFlow,
-                    OriginalPrice: originalPrice,
-                    SellerPrice: sellerPrice,
-                    ShippingFee: shippingFee,
-                    PlatformFee: platformFee,
-                    PharmacyPurchaseCost: 0m,
-                    FinalBeneficiaryPrice: finalBeneficiaryPrice,
-                    SavingsAmount: savingsAmount,
-                    SavingsPercent: savingsPercent,
-                    HasMarketDiscount: savingsAmount > 0m);
-            }
+            var savings = originalPrice - total;
+            var percent = originalPrice > 0 ? (int)Math.Round(savings * 100 / originalPrice, MidpointRounding.AwayFromZero) : 0;
+            return new PricingBreakdown(true, null, normalizedFlow, originalPrice, sellerPrice, pharmacy,
+                platform, viaPharmacy ? total : 0, total, savings, percent, savings > 0);
         }
 
         public decimal CalculateShippingFee(string? deliveryMethod, string? originGovernorate, string? destinationGovernorate)
@@ -218,7 +148,7 @@ namespace Dawi.Services
                 ListingFlow: flow,
                 OriginalPrice: originalPrice,
                 SellerPrice: sellerPrice,
-                ShippingFee: 0m,
+                PharmacyCommission: 0m,
                 PlatformFee: 0m,
                 PharmacyPurchaseCost: 0m,
                 FinalBeneficiaryPrice: 0m,

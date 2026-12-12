@@ -1,0 +1,21 @@
+@model Request
+@{
+    var subsidy = Model.AidRequests.FirstOrDefault(a => a.Status == AidStatuses.Approved)?.SubsidyAmount ?? 0;
+    var subtotal = Model.FeeAmount + subsidy - Model.ShippingFee;
+    var atListedPrice = subtotal == Model.Product.FinalBeneficiaryPrice * Model.RequestedQuantity;
+}
+<div class="small mb-3">
+    @if (atListedPrice)
+    {
+    <span>سعر الوحدة</span> <partial name="_ItemPrice" model="Model.Product" />
+    <div>تشمل الوحدة عمولة المنصة @Model.Product.PlatformFee.ToString("0.00") ج.م
+        @if (Model.Product.ListingFlow == ListingFlows.PharmacyMediated)
+        { <span>وعمولة الصيدلية @Model.Product.PharmacyCommission.ToString("0.00") ج.م</span> }
+    </div>
+    }
+    <div>قيمة الأصناف المسجلة @subtotal.ToString("0.00") ج.م
+        + الشحن @Model.ShippingFee.ToString("0.00") ج.م</div>
+    @if (subsidy > 0)
+    { <div>دعم الصندوق −@subsidy.ToString("0.00") ج.م</div> }
+    <strong>الإجمالي المسجل @Model.FeeAmount.ToString("0.00") ج.م</strong>
+</div>

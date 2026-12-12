@@ -3,6 +3,7 @@
 <div class="row g-4"><div class="col-lg-3">@await Html.PartialAsync("_AdminSidebar")</div><div class="col-lg-9">
 <h2 class="text-teal fw-bold mb-3">مراجعة أوراق الصيدليات واعتمادها</h2>
 @if(TempData["Success"]!=null){<div class="alert alert-success">@TempData["Success"]</div>} @if(TempData["Error"]!=null){<div class="alert alert-danger">@TempData["Error"]</div>}
+@if (TempData["ErrorMessage"] is string deleteError) { <div class="alert alert-danger">@deleteError</div> }
 <form method="get" class="dawy-card p-3 mb-3 row g-2 align-items-end">
     <div class="col-md-4"><label class="form-label">اسم الصيدلية أو المدينة</label><input name="search" class="form-control" value="@ViewBag.Search"/></div>
     <div class="col-md-3"><label class="form-label">حالة الاعتماد</label><select class="form-select" name="verified"><option value="">الكل</option><option value="true" selected="@(ViewBag.Verified is bool b && b)">معتمدة</option><option value="false" selected="@(ViewBag.Verified is bool b2 && !b2)">غير معتمدة</option></select></div>
@@ -55,7 +56,20 @@
                     }
                 </div>
             }
+            <button type="button" class="btn btn-sm btn-outline-danger mt-2" data-bs-toggle="modal" data-bs-target="#deletePharmacy-@p.PharmacyId">حذف الصيدلية</button>
         </td>
     </tr>
 }
 </tbody></table></div></div></div>
+
+@foreach (var p in Model)
+{
+    <div class="modal fade" id="deletePharmacy-@p.PharmacyId" tabindex="-1" aria-labelledby="deleteTitle-@p.PharmacyId">
+        <div class="modal-dialog"><form asp-action="DeletePharmacy" asp-route-id="@p.PharmacyId" method="post" class="modal-content">
+            <div class="modal-header"><h2 class="modal-title h5" id="deleteTitle-@p.PharmacyId">حذف @p.PharmacyName؟</h2></div>
+            <div class="modal-body">ستُفصل العروض المرتبطة بهذه الصيدلية مع الاحتفاظ بسجل الطلبات.</div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">رجوع</button>
+                <button class="btn btn-danger">تأكيد حذف الصيدلية</button></div>
+        </form></div>
+    </div>
+}

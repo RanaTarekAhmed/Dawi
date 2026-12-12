@@ -17,6 +17,11 @@ namespace Dawi.Models
 
         public decimal OriginalPharmacyPrice { get; set; }
         public decimal SellerPrice { get; set; }
+        public decimal PharmacyCommission { get; set; }
+        public decimal SavingsAmount => Math.Max(0, OriginalPharmacyPrice - FinalBeneficiaryPrice);
+        public int SavingsPercent => OriginalPharmacyPrice > 0
+            ? (int)Math.Round(SavingsAmount * 100 / OriginalPharmacyPrice, MidpointRounding.AwayFromZero) : 0;
+        public bool HasMarketDiscount => SavingsAmount > 0;
         public decimal ShippingFee { get; set; }
         public decimal PlatformFee { get; set; }
         public decimal PharmacyPurchaseCost { get; set; }

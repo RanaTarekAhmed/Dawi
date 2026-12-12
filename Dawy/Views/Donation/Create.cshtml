@@ -19,21 +19,6 @@
         subCategories = c.SubCategories
     }));
 
-    var pricingJson = JsonSerializer.Serialize(new
-    {
-        maxMedicinePharmacyCapPercent = pricing.MaxMedicinePharmacyCapPercent,
-        maxMedicineSellerPercent = pricing.MaxMedicineSellerPercent,
-        defaultMedicineSellerPercent = pricing.DefaultMedicineSellerPercent,
-        medicineShippingPercent = pricing.MedicineShippingPercent,
-        medicinePlatformPercent = pricing.MedicinePlatformPercent,
-        maxDeviceSellerPercent = pricing.MaxDeviceSellerPercent,
-        defaultDeviceSellerPercent = pricing.DefaultDeviceSellerPercent,
-        devicePlatformPercent = pricing.DevicePlatformPercent,
-        selfPickupShippingFee = pricing.SelfPickupShippingFee,
-        sameGovernorateShippingFee = pricing.SameGovernorateShippingFee,
-        differentGovernorateShippingFee = pricing.DifferentGovernorateShippingFee
-    });
-
     var pharmacyGovJson = JsonSerializer.Serialize(pharmacyGovs);
 }
 
@@ -64,13 +49,13 @@
     <div class="col-12 col-lg-8">
         <div class="dawy-card p-4 p-md-5">
             <div class="text-center mb-4">
-                <h3 class="fw-bold text-teal mb-1">إضافة دواء أو مستلزم طبي</h3>
+                <h3 class="fw-bold text-teal mb-1">@(ViewBag.EditId == null ? "إضافة دواء أو مستلزم طبي" : "تعديل العرض")</h3>
                 <p class="text-muted small mb-0">اختر الفئة الطبية (بشري / بيطري) وحدد المسار والتسعير بكل شفافية</p>
             </div>
 
-            <form asp-action="Create" method="post" enctype="multipart/form-data" id="donationCreateForm">
+            <form asp-action="@(ViewBag.EditId == null ? "Create" : "Edit")" asp-route-id="@ViewBag.EditId" method="post" enctype="multipart/form-data" id="donationCreateForm">
                 @Html.AntiForgeryToken()
-                <div asp-validation-summary="ModelOnly" class="alert alert-danger small mb-3"></div>
+                <div asp-validation-summary="All" class="alert alert-danger small mb-3"></div>
 
                 <!-- 1. بوابة اختيار بشري / بيطري -->
                 <div class="mb-4">
@@ -108,12 +93,6 @@
                         <select asp-for="SubCategory" id="subCategorySelect" class="form-select"></select>
                         <span asp-validation-for="SubCategory" class="text-danger small"></span>
                     </div>
-                </div>
-
-                <!-- شارة المسار النشط -->
-                <div id="flowAlertBox" class="alert alert-info small py-2 mb-3">
-                    <i class="bi bi-shield-check me-1"></i>
-                    <span id="flowAlertText"></span>
                 </div>
 
                 <!-- 3. تفاصيل المنتج -->
@@ -164,32 +143,14 @@
                     </div>
                 </div>
 
-                <!-- 5. حاسبة التسعير المزدوجة (Dual-Flow Pricing Engine) -->
                 <div class="pricing-summary-box p-3 p-md-4 mb-4">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                        <h6 class="fw-bold text-teal mb-0">
-                            <i class="bi bi-calculator me-1"></i> نظام التسعير المرن وحاسبة الشحن
-                        </h6>
                         <div class="btn-group btn-group-sm" role="group">
                             <input type="radio" class="btn-check" name="IsFreeDonation" id="modeFree" value="true" @(Model.IsFreeDonation ? "checked" : "") />
                             <label class="btn btn-outline-teal" for="modeFree">تبرع مجاني (0 ج.م)</label>
 
                             <input type="radio" class="btn-check" name="IsFreeDonation" id="modePaid" value="false" @(!Model.IsFreeDonation ? "checked" : "") />
                             <label class="btn btn-outline-teal" for="modePaid">عرض بسعر مخفض</label>
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <div class="small text-muted fw-bold mb-2">معاينة تكلفة المستفيد حسب طريقة الاستلام والشحن:</div>
-                        <div class="btn-group btn-group-sm flex-wrap w-100" role="group" aria-label="طريقة الاستلام والشحن">
-                            <input type="radio" class="btn-check" name="simDeliveryMode" id="simSelfPickup" value="self" checked />
-                            <label class="btn btn-outline-teal" for="simSelfPickup">استلام شخصي (@pricing.SelfPickupShippingFee.ToString("0") ج.م شحن)</label>
-
-                            <input type="radio" class="btn-check" name="simDeliveryMode" id="simSameGov" value="same" />
-                            <label class="btn btn-outline-teal" for="simSameGov">توصيل نفس المحافظة (@pricing.SameGovernorateShippingFee.ToString("0") ج.م)</label>
-
-                            <input type="radio" class="btn-check" name="simDeliveryMode" id="simDiffGov" value="diff" />
-                            <label class="btn btn-outline-teal" for="simDiffGov">توصيل محافظة أخرى (@pricing.DifferentGovernorateShippingFee.ToString("0") ج.م)</label>
                         </div>
                     </div>
 
@@ -203,26 +164,17 @@
                             <div class="col-md-6">
                                 <div class="d-flex justify-content-between align-items-center">
                                     <label asp-for="SellerPrice" class="form-label small fw-bold mb-1">المطلوب للمتبرع / البائع (ج.م)</label>
-                                    <button type="button" id="applySuggestedBtn" class="btn btn-link btn-sm p-0 text-teal text-decoration-none">اقتراح السعر الأمثل</button>
                                 </div>
                                 <input asp-for="SellerPrice" id="sellerPriceInput" type="number" step="0.01" min="0" class="form-control" value="@Model.SellerPrice.ToString(inv)" />
                                 <span asp-validation-for="SellerPrice" class="text-danger small"></span>
+                                <small class="text-muted" id="sellerLimit"></small>
                             </div>
                         </div>
 
                         <div id="pricingErrorBanner" class="alert alert-danger small py-2 d-none mb-3"></div>
 
-                        <div class="table-responsive">
-                            <table class="table table-sm table-bordered mb-0 align-middle">
-                                <tbody id="pricingBreakdownBody"></tbody>
-                            </table>
-                        </div>
                     </div>
 
-                    <div id="freePricingNote" class="small text-muted @(!Model.IsFreeDonation ? "d-none" : "")">
-                        <i class="bi bi-gift text-teal me-1"></i>
-                        تبرع خيري مجاني (0 ج.م ثمن المنتج). الإجمالي المتوقع للمستفيد: <strong id="freeSimTotal" class="text-teal">0.00 ج.م</strong>.
-                    </div>
                 </div>
 
                 <!-- 6. صورة العبوة -->
@@ -244,7 +196,6 @@
     <script>
         (function () {
             var taxonomy = @Html.Raw(taxonomyJson);
-            var pricingCfg = @Html.Raw(pricingJson);
             var pharmacyGovMap = @Html.Raw(pharmacyGovJson);
 
             var audienceInput = document.getElementById('targetAudienceInput');
@@ -252,8 +203,6 @@
             var categorySelect = document.getElementById('categorySelect');
             var subWrapper = document.getElementById('subCategoryWrapper');
             var subSelect = document.getElementById('subCategorySelect');
-            var flowAlertBox = document.getElementById('flowAlertBox');
-            var flowAlertText = document.getElementById('flowAlertText');
             var pharmacySelect = document.getElementById('pharmacySelect');
             var pharmacyLabel = document.getElementById('pharmacyLabel');
             var pharmacyEmptyOpt = document.getElementById('pharmacyEmptyOption');
@@ -263,23 +212,13 @@
             var modeFree = document.getElementById('modeFree');
             var modePaid = document.getElementById('modePaid');
             var paidFields = document.getElementById('paidPricingFields');
-            var freeNote = document.getElementById('freePricingNote');
-            var freeSimTotal = document.getElementById('freeSimTotal');
             var origInput = document.getElementById('originalPriceInput');
             var sellerInput = document.getElementById('sellerPriceInput');
             var origLabel = document.getElementById('originalPriceLabel');
-            var suggestBtn = document.getElementById('applySuggestedBtn');
             var errorBanner = document.getElementById('pricingErrorBanner');
-            var breakdownBody = document.getElementById('pricingBreakdownBody');
-            var submitBtn = document.getElementById('submitDonationBtn');
-            var simRadios = document.querySelectorAll('input[name="simDeliveryMode"]');
 
             var initialCategory = @Html.Raw(JsonSerializer.Serialize(Model.Category));
             var initialSubCategory = @Html.Raw(JsonSerializer.Serialize(Model.SubCategory));
-
-            function round2(v) {
-                return Math.round((v + Number.EPSILON) * 100) / 100;
-            }
 
             function getSelectedCategoryDef() {
                 var aud = audienceInput.value || 'Human';
@@ -329,8 +268,6 @@
                 var isC2C = def && def.flow === 'DirectC2C';
 
                 if (isC2C) {
-                    flowAlertBox.className = 'alert alert-success small py-2 mb-3';
-                    flowAlertText.textContent = 'مسار الأجهزة والمستلزمات المباشر (C2C): عمولة المنصة ' + pricingCfg.devicePlatformPercent + '% فقط، والشحن حسب اختيار المستفيد (0 استلام شخصي / ' + pricingCfg.sameGovernorateShippingFee + ' نفس المحافظة / ' + pricingCfg.differentGovernorateShippingFee + ' محافظة أخرى).';
                     pharmacyLabel.textContent = 'الصيدلية المستلمة (اختياري في المسار المباشر)';
                     pharmacyEmptyOpt.textContent = '-- تسليم مباشر بدون صيدلية (C2C) --';
                     pharmacySelect.required = false;
@@ -338,8 +275,6 @@
                     governorateSelect.required = true;
                     origLabel.textContent = 'السعر الأصلي بالسوق (ج.م)';
                 } else {
-                    flowAlertBox.className = 'alert alert-info small py-2 mb-3';
-                    flowAlertText.textContent = 'مسار الصيدلية المعتمد (إجباري للأدوية): تستلم الصيدلية الدواء بتكلفة لا تتجاوز ' + pricingCfg.maxMedicinePharmacyCapPercent + '% وتصرفه للمستفيد بالسعر الرسمي (+ شحن ثابت عند التوصيل للمنزل).';
                     pharmacyLabel.textContent = 'الصيدلية المستلمة (إلزامي للأدوية) *';
                     pharmacyEmptyOpt.textContent = '-- اختر الصيدلية المعتمدة --';
                     pharmacySelect.required = true;
@@ -351,110 +286,16 @@
                 recalculatePricing();
             }
 
-            function getSelectedShippingFee() {
-                var selected = document.querySelector('input[name="simDeliveryMode"]:checked');
-                var mode = selected ? selected.value : 'self';
-                if (mode === 'same') return { fee: pricingCfg.sameGovernorateShippingFee, label: 'توصيل نفس المحافظة' };
-                if (mode === 'diff') return { fee: pricingCfg.differentGovernorateShippingFee, label: 'توصيل محافظة أخرى' };
-                return { fee: pricingCfg.selfPickupShippingFee, label: 'استلام شخصي (0 ج.م شحن)' };
-            }
-
             function recalculatePricing() {
-                var isFree = modeFree.checked;
-                var simShip = getSelectedShippingFee();
-
-                if (isFree) {
-                    paidFields.classList.add('d-none');
-                    freeNote.classList.remove('d-none');
-                    errorBanner.classList.add('d-none');
-                    if (freeSimTotal) {
-                        freeSimTotal.textContent = simShip.fee.toFixed(2) + ' ج.م (' + simShip.label + ')';
-                    }
-                    submitBtn.disabled = false;
-                    return;
-                }
-
-                paidFields.classList.remove('d-none');
-                freeNote.classList.add('d-none');
-
-                var def = getSelectedCategoryDef();
-                var isC2C = def && def.flow === 'DirectC2C';
-                var orig = parseFloat(origInput.value) || 0;
-                var seller = parseFloat(sellerInput.value) || 0;
-
-                if (seller === 0) {
-                    errorBanner.classList.add('d-none');
-                    submitBtn.disabled = false;
-                    breakdownBody.innerHTML =
-                        '<tr><th>ثمن المنتج</th><td class="text-success fw-bold">مجاني (0.00 ج.م)</td></tr>' +
-                        '<tr><th>الشحن (' + simShip.label + ')</th><td>' + simShip.fee.toFixed(2) + ' ج.م</td></tr>' +
-                        '<tr><th>الإجمالي المتوقع للمستفيد</th><td class="fw-bold text-teal">' + simShip.fee.toFixed(2) + ' ج.م</td></tr>';
-                    return;
-                }
-
-                if (orig <= 0) {
-                    showError('يجب إدخال السعر الأصلي عند تحديد سعر للعرض.');
-                    breakdownBody.innerHTML = '';
-                    return;
-                }
-
-                if (!isC2C) {
-                    var maxSeller = round2(orig * pricingCfg.maxMedicineSellerPercent / 100);
-                    var ship = round2(orig * pricingCfg.medicineShippingPercent / 100);
-                    var plat = round2(orig * pricingCfg.medicinePlatformPercent / 100);
-                    var pharmCost = round2(seller + ship + plat);
-                    var maxCap = round2(orig * pricingCfg.maxMedicinePharmacyCapPercent / 100);
-                    var costPct = round2(pharmCost / orig * 100);
-                    var beneficiaryTotal = round2(orig + simShip.fee);
-
-                    breakdownBody.innerHTML =
-                        '<tr><th>مستحق البائع (الحد الأقصى ' + pricingCfg.maxMedicineSellerPercent + '%)</th><td>' + seller.toFixed(2) + ' ج.م</td></tr>' +
-                        '<tr><th>رسوم التوريد للصيدلية (' + pricingCfg.medicineShippingPercent + '%) + عمولة داوي (' + pricingCfg.medicinePlatformPercent + '%)</th><td>' + (ship + plat).toFixed(2) + ' ج.م</td></tr>' +
-                        '<tr><th>تكلفة شراء الصيدلية (الحد الأقصى ' + pricingCfg.maxMedicinePharmacyCapPercent + '%)</th><td class="fw-bold ' + (pharmCost > maxCap ? 'text-danger' : 'text-teal') + '">' + pharmCost.toFixed(2) + ' ج.م (' + costPct.toFixed(1) + '%)</td></tr>' +
-                        '<tr><th>سعر الصرف الرسمي (100%) + شحن المستفيد (' + simShip.label + ')</th><td class="fw-bold text-teal">' + orig.toFixed(2) + ' + ' + simShip.fee.toFixed(2) + ' = ' + beneficiaryTotal.toFixed(2) + ' ج.م</td></tr>';
-
-                    if (seller > maxSeller) {
-                        showError('الحد الأقصى لمستحق البائع في الأدوية هو ' + pricingCfg.maxMedicineSellerPercent + '% (' + maxSeller.toFixed(2) + ' ج.م).');
-                    } else if (pharmCost > maxCap) {
-                        showError('تكلفة شراء الصيدلية (' + pharmCost.toFixed(2) + ' ج.م) تتجاوز سقف الـ ' + pricingCfg.maxMedicinePharmacyCapPercent + '% (' + maxCap.toFixed(2) + ' ج.م).');
-                    } else {
-                        clearError();
-                    }
-                } else {
-                    var maxDevSeller = round2(orig * pricingCfg.maxDeviceSellerPercent / 100);
-                    var devPlat = round2(orig * pricingCfg.devicePlatformPercent / 100);
-                    var basePrice = round2(seller + devPlat);
-                    var totalWithShip = round2(basePrice + simShip.fee);
-                    var saveAmt = round2(orig - basePrice);
-                    var savePct = orig > 0 ? Math.round(saveAmt / orig * 100) : 0;
-
-                    breakdownBody.innerHTML =
-                        '<tr><th>مستحق البائع (الحد الأقصى ' + pricingCfg.maxDeviceSellerPercent + '%)</th><td>' + seller.toFixed(2) + ' ج.م</td></tr>' +
-                        '<tr><th>عمولة داوي (' + pricingCfg.devicePlatformPercent + '%)</th><td>' + devPlat.toFixed(2) + ' ج.م</td></tr>' +
-                        '<tr><th>السعر الأساسي (استلام شخصي 0 ج.م شحن)</th><td class="fw-bold text-teal">' + basePrice.toFixed(2) + ' ج.م ' +
-                        (saveAmt > 0 ? '<span class="badge bg-success ms-2">وفر ' + savePct + '% عن السوق</span>' : '') + '</td></tr>' +
-                        '<tr><th>الشحن (' + simShip.label + ')</th><td>' + simShip.fee.toFixed(2) + ' ج.م</td></tr>' +
-                        '<tr><th>الإجمالي التقديري للمستفيد</th><td class="fw-bold fs-6 text-teal">' + totalWithShip.toFixed(2) + ' ج.م</td></tr>';
-
-                    if (seller > maxDevSeller) {
-                        showError('الحد الأقصى لسعر البائع في المسار المباشر هو ' + pricingCfg.maxDeviceSellerPercent + '% (' + maxDevSeller.toFixed(2) + ' ج.م).');
-                    } else if (basePrice >= orig) {
-                        showError('السعر الأساسي للمستفيد يجب أن يكون أقل من السعر الأصلي بالسوق.');
-                    } else {
-                        clearError();
-                    }
-                }
-            }
-
-            function showError(msg) {
-                errorBanner.textContent = msg;
-                errorBanner.classList.remove('d-none');
-                submitBtn.disabled = true;
-            }
-
-            function clearError() {
-                errorBanner.classList.add('d-none');
-                submitBtn.disabled = false;
+                const direct = getSelectedCategoryDef()?.flow === 'DirectC2C';
+                const percent = direct ? @pricing.MaxDeviceSellerPercent.ToString(inv) : @pricing.MaxMedicineSellerPercent.ToString(inv);
+                const limit = Math.floor(Number(origInput.value) * percent + 0.000001) / 100;
+                paidFields.classList.toggle('d-none', modeFree.checked);
+                sellerInput.disabled = modeFree.checked;
+                document.getElementById('sellerLimit').textContent = 'الحد الأقصى ' + percent + '% من السعر الأصلي (' + limit.toFixed(2) + ' ج.م).';
+                const invalid = !modeFree.checked && Number(sellerInput.value) > limit;
+                errorBanner.textContent = invalid ? 'سعر البائع يتجاوز الحد المسموح.' : '';
+                errorBanner.classList.toggle('d-none', !invalid);
             }
 
             audienceCards.forEach(function (card) {
@@ -484,28 +325,12 @@
                 el.addEventListener('input', recalculatePricing);
             });
 
-            simRadios.forEach(function (r) {
-                r.addEventListener('change', recalculatePricing);
-            });
-
             if (pharmacySelect && governorateSelect) {
                 pharmacySelect.addEventListener('change', function () {
                     var pid = pharmacySelect.value;
                     if (pid && pharmacyGovMap[pid] && !governorateSelect.value) {
                         governorateSelect.value = pharmacyGovMap[pid];
                     }
-                });
-            }
-
-            if (suggestBtn) {
-                suggestBtn.addEventListener('click', function () {
-                    var orig = parseFloat(origInput.value) || 0;
-                    if (orig <= 0) return;
-                    var def = getSelectedCategoryDef();
-                    var isC2C = def && def.flow === 'DirectC2C';
-                    var pct = isC2C ? pricingCfg.defaultDeviceSellerPercent : pricingCfg.defaultMedicineSellerPercent;
-                    sellerInput.value = round2(orig * pct / 100).toFixed(2);
-                    recalculatePricing();
                 });
             }
 

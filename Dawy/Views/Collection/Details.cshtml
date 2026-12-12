@@ -1,8 +1,8 @@
 @model Dawi.Models.Request
 @{
     ViewData["Title"] = "تفاصيل وجدولة الاستلام";
-    var defaultDate = (Model.CollectionDate ?? DateTime.Now.AddDays(1)).ToString("yyyy-MM-ddTHH:mm");
-    var isEditable = Model.RejectionReason == null && Model.CollectedAt == null;
+    var defaultDate = (Model.CollectionDate ?? TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Africa/Cairo").AddDays(1)).ToString("yyyy-MM-ddTHH:mm");
+    var isEditable = Model.Status != RequestStatus.Cancelled && Model.Status != RequestStatus.Rejected && Model.RejectionReason == null && Model.CollectedAt == null;
     var canConfirm = isEditable && (Model.FeeAmount == 0 || Model.IsPaid);
 }
 
@@ -31,25 +31,26 @@
             <div class="col-lg-7">
                 <div class="dawy-card p-4 h-100">
                     <h5 class="fw-bold text-teal mb-3">بيانات الطلب</h5>
+                    <partial name="_OrderPricing" model="Model" />
                     <table class="table table-bordered align-middle mb-3">
                         <tr>
-                            <th class="bg-light w-35">اسم الدواء</th>
+                            <th class="dawy-surface-alt w-35">اسم الدواء</th>
                             <td class="fw-bold">@Model.Product?.ProductName</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">الفئة</th>
+                            <th class="dawy-surface-alt">الفئة</th>
                             <td>@Model.Product?.Category</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">الكمية المطلوبة</th>
+                            <th class="dawy-surface-alt">الكمية المطلوبة</th>
                             <td>@Model.RequestedQuantity عبوة</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">الصيدلية</th>
+                            <th class="dawy-surface-alt">الصيدلية</th>
                             <td>@(Model.Product?.Pharmacy?.PharmacyName ?? "تبادل مباشر C2C")</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">طريقة التوصيل</th>
+                            <th class="dawy-surface-alt">طريقة التوصيل</th>
                             <td>
                                 @Dawi.Models.DeliveryMethods.GetLabel(Model.DeliveryMethod)
                                 @if (!string.IsNullOrWhiteSpace(Model.Governorate))
@@ -63,18 +64,18 @@
                             </td>
                         </tr>
                         <tr>
-                            <th class="bg-light">المستفيد</th>
+                            <th class="dawy-surface-alt">المستفيد</th>
                             <td>
                                 <div class="fw-semibold">@Model.Beneficiary?.FullName</div>
                                 <small class="text-muted" dir="ltr">@Model.Beneficiary?.PhoneNumber</small>
                             </td>
                         </tr>
                         <tr>
-                            <th class="bg-light">تاريخ الطلب</th>
+                            <th class="dawy-surface-alt">تاريخ الطلب</th>
                             <td dir="ltr" style="text-align: right;">@Model.RequestDate.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">موعد الاستلام المحدد</th>
+                            <th class="dawy-surface-alt">موعد الاستلام المحدد</th>
                             <td>
                                 @if (Model.CollectionDate.HasValue)
                                 {
@@ -87,11 +88,11 @@
                             </td>
                         </tr>
                         <tr>
-                            <th class="bg-light">الرسوم وحالة الدفع</th>
+                            <th class="dawy-surface-alt">الرسوم وحالة الدفع</th>
                             <td>
                                 @if (Model.FeeAmount <= 0)
                                 {
-                                    <span class="badge bg-light text-dark border">مجاني (0 ج.م)</span>
+                                    <span class="badge dawy-surface-alt dawy-theme-text border">مجاني (0 ج.م)</span>
                                 }
                                 else if (Model.IsPaid)
                                 {
@@ -107,7 +108,7 @@
 
                     @if (!string.IsNullOrWhiteSpace(Model.PrescriptionImageUrl))
                     {
-                        <div class="p-3 bg-light rounded-3">
+                        <div class="p-3 dawy-surface-alt rounded-3">
                             <div class="fw-bold small text-secondary mb-2">الروشتة الطبية المرفقة:</div>
                             <a href="@Model.PrescriptionImageUrl" target="_blank" class="btn btn-sm btn-outline-teal">
                                 <i class="bi bi-file-earmark-medical"></i> فتح صورة الروشتة
@@ -136,31 +137,22 @@
                 }
                 else
                 {
-                    <!-- فورم 1: تحديد موعد الاستلام والرسوم -->
+                    <!-- فورم 1: تحديد موعد الاستلام -->
                     <div class="dawy-card p-4 mb-3">
                         <h6 class="fw-bold text-teal mb-3">
-                            <i class="bi bi-clock-history me-1"></i> تحديد / تعديل موعد الاستلام والرسوم
+                            <i class="bi bi-clock-history me-1"></i> تحديد موعد الاستلام
                         </h6>
                         <form asp-action="Schedule" asp-route-id="@Model.RequestId" method="post">
                             @Html.AntiForgeryToken()
 
                             <div class="mb-3">
                                 <label class="form-label small fw-bold text-secondary">موعد الاستلام</label>
-                                <input type="datetime-local" name="collectionDate" value="@defaultDate" class="form-control bg-light border-0" required />
+                                <input type="datetime-local" name="collectionDate" value="@defaultDate" class="form-control dawy-surface-alt border-0" required />
                             </div>
 
                             <div class="mb-3">
                                 <label class="form-label small fw-bold text-secondary">رسوم الاستلام (ج.م)</label>
-                                <input type="number" name="fee" value="@Model.FeeAmount" step="0.01" min="0"
-                                       class="form-control bg-light border-0" @(Model.IsPaid ? "readonly" : "") required />
-                                @if (Model.IsPaid)
-                                {
-                                    <small class="text-muted">تم دفع الرسوم بالفعل ولا يمكن تعديلها.</small>
-                                }
-                                else
-                                {
-                                    <small class="text-muted">اتركها 0 إذا كان التسليم مجانياً.</small>
-                                }
+                                <strong>@Model.FeeAmount.ToString("0.00") ج.م</strong>
                             </div>
 
                             <button type="submit" class="btn btn-teal w-100">حفظ الموعد وإرسال إشعار للمستفيد</button>
@@ -169,7 +161,7 @@
 
                     <!-- فورم 2: تأكيد تسليم الدواء -->
                     <div class="dawy-card p-4">
-                        <h6 class="fw-bold text-dark mb-2">
+                        <h6 class="fw-bold dawy-theme-text mb-2">
                             <i class="bi bi-box-seam me-1"></i> تأكيد استلام المستفيد للدواء
                         </h6>
                         @if (canConfirm)

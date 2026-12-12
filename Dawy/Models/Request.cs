@@ -4,6 +4,7 @@ namespace Dawi.Models
 {
     public class Request
     {
+        public ICollection<AidRequest> AidRequests { get; set; } = new List<AidRequest>();
         public int RequestId { get; set; }
 
         public int BeneficiaryId { get; set; }

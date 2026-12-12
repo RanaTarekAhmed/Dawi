@@ -1,0 +1,7 @@
+@model Product
+<strong class="text-teal">@(Model.FinalBeneficiaryPrice == 0 ? "مجاني" : $"{Model.FinalBeneficiaryPrice:0.00} ج.م")</strong>
+@if (Model.HasMarketDiscount)
+{
+    <del class="text-muted">@Model.OriginalPharmacyPrice.ToString("0.00") ج.م</del>
+    <span class="badge bg-success">وفر @Model.SavingsPercent%</span>
+}
