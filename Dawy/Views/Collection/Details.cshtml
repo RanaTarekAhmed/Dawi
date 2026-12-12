@@ -1,9 +1,14 @@
 @model Dawi.Models.Request
+@using Dawi.Models
 @{
     ViewData["Title"] = "تفاصيل وجدولة الاستلام";
     var defaultDate = (Model.CollectionDate ?? TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Africa/Cairo").AddDays(1)).ToString("yyyy-MM-ddTHH:mm");
     var isEditable = Model.Status != RequestStatus.Cancelled && Model.Status != RequestStatus.Rejected && Model.RejectionReason == null && Model.CollectedAt == null;
-    var canConfirm = isEditable && (Model.FeeAmount == 0 || Model.IsPaid);
+    var isCashOnPickup = Model.PaymentStatus == PaymentStatuses.CashOnPickup
+                         && !Model.IsPaid
+                         && Model.DeliveryMethod == DeliveryMethods.PharmacyPickup
+                         && Model.Product?.PharmacyId != null;
+    var canConfirm = isEditable && (Model.FeeAmount <= 0 || Model.IsPaid || isCashOnPickup);
 }
 
 <div class="row justify-content-center py-3">
@@ -96,7 +101,15 @@
                                 }
                                 else if (Model.IsPaid)
                                 {
-                                    <span class="badge-approved">@Model.FeeAmount.ToString("0.00") ج.م — تم الدفع</span>
+                                    <span class="badge-approved">@Model.FeeAmount.ToString("0.00") ج.م — تم الدفع (@PaymentProviders.GetLabel(Model.PaymentProvider))</span>
+                                }
+                                else if (isCashOnPickup)
+                                {
+                                    <span class="badge-pending d-inline-block">💵 دفع نقدي عند الاستلام — تحصيل @Model.FeeAmount.ToString("0.00") ج.م</span>
+                                }
+                                else if (Model.PaymentStatus == PaymentStatuses.PendingVerification)
+                                {
+                                    <span class="badge-info-soft d-inline-block">@Model.FeeAmount.ToString("0.00") ج.م — بانتظار مراجعة الإدارة</span>
                                 }
                                 else
                                 {
@@ -166,11 +179,29 @@
                         </h6>
                         @if (canConfirm)
                         {
-                            <p class="text-muted small mb-3">اضغط لتسجيل أن المستفيد استلم الدواء فعلياً من الصيدلية.</p>
+                            @if (isCashOnPickup)
+                            {
+                                <div class="alert alert-warning small mb-3">
+                                    <div class="fw-bold mb-1">💵 تحصيل نقدي عند التسليم</div>
+                                    <div>يرجى تحصيل <strong>@Model.FeeAmount.ToString("0.00") ج.م</strong> نقداً من المستفيد عند تسليم الدواء.</div>
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="text-muted small mb-3">اضغط لتسجيل أن المستفيد استلم الدواء فعلياً من الصيدلية.</p>
+                            }
                             <form asp-action="Confirm" asp-route-id="@Model.RequestId" method="post">
                                 @Html.AntiForgeryToken()
-                                <button type="submit" class="btn btn-success w-100">تأكيد التسليم النهائي</button>
+                                <button type="submit" class="btn btn-success w-100">
+                                    @(isCashOnPickup ? "تأكيد تحصيل الكاش وتسليم الدواء" : "تأكيد التسليم النهائي")
+                                </button>
                             </form>
+                        }
+                        else if (Model.PaymentStatus == PaymentStatuses.PendingVerification)
+                        {
+                            <div class="alert alert-info small mb-0">
+                                قام المستفيد برفع إيصال تحويل إلكتروني وهو قيد المراجعة الإدارية حالياً.
+                            </div>
                         }
                         else
                         {

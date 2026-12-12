@@ -27,6 +27,19 @@ public partial class AdminController
     public async Task<IActionResult> Finance(string? status, DateTime? fromDate, DateTime? toDate)
     {
         ViewBag.Finance = await FinanceSummaryAsync();
+        ViewBag.PendingTransfers = await _context.Requests
+            .AsNoTracking()
+            .Include(r => r.Beneficiary)
+            .Include(r => r.Product)
+                .ThenInclude(p => p.Pharmacy)
+            .Where(r => r.PaymentStatus == PaymentStatuses.PendingVerification
+                     && !r.IsPaid
+                     && r.Status != RequestStatus.Cancelled
+                     && r.Status != RequestStatus.Rejected)
+            .OrderBy(r => r.RequestDate)
+            .ThenBy(r => r.RequestId)
+            .ToListAsync();
+
         ViewBag.Status = status;
         ViewBag.FromDate = fromDate?.ToString("yyyy-MM-dd");
         ViewBag.ToDate = toDate?.ToString("yyyy-MM-dd");
@@ -44,6 +57,128 @@ public partial class AdminController
             _ => query
         };
         return View(await query.OrderByDescending(r => r.RequestDate).ThenByDescending(r => r.RequestId).ToListAsync());
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ApproveWalletPayment(int id)
+    {
+        await using var tx = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var now = DateTime.UtcNow;
+        var updated = await _context.Requests
+            .Where(r => r.RequestId == id
+                     && !r.IsPaid
+                     && r.PaymentStatus == PaymentStatuses.PendingVerification
+                     && r.Status != RequestStatus.Cancelled
+                     && r.Status != RequestStatus.Rejected
+                     && r.RejectionReason == null
+                     && r.CollectedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.IsPaid, true)
+                .SetProperty(r => r.PaymentStatus, PaymentStatuses.Paid)
+                .SetProperty(r => r.PaidAt, now)
+                .SetProperty(r => r.PaymentRejectionReason, (string?)null));
+
+        if (updated <= 0)
+        {
+            TempData["Error"] = "تعذر اعتماد التحويل؛ ربما تمت معالجته بالفعل أو تغيرت حالة الطلب.";
+            return Redirect($"{Url.Action(nameof(Finance))}#pending-transfers");
+        }
+
+        var request = await _context.Requests
+            .AsNoTracking()
+            .Include(r => r.Product)
+                .ThenInclude(p => p.Pharmacy)
+            .FirstOrDefaultAsync(r => r.RequestId == id);
+
+        if (request != null)
+        {
+            var providerLabel = PaymentProviders.GetLabel(request.PaymentProvider);
+            await WriteAuditAsync(
+                "WalletPaymentApproved",
+                nameof(Request),
+                id,
+                $"{request.PaymentProvider} | Ref={request.TransferReference}");
+
+            await _notificationService.QueueUsersAsync(
+                new[] { request.BeneficiaryId },
+                "تم اعتماد الدفع بنجاح",
+                $"تمت مراجعة واعتماد تحويلك ({providerLabel}) للطلب #{id} لـ '{request.Product.ProductName}' بمبلغ {request.FeeAmount:0.00} ج.م.",
+                $"/Payment/Details/{id}");
+
+            if (request.Product.PharmacyId.HasValue && request.Product.Pharmacy?.PharmacistId is int pharmacistId)
+            {
+                await _notificationService.QueueUsersAsync(
+                    new[] { pharmacistId },
+                    "تم سداد رسوم الطلب",
+                    $"اعتمدت الإدارة سداد '{request.Product.ProductName}' ({request.FeeAmount:0.00} ج.م) عبر {providerLabel}. الطلب جاهز لتأكيد التسليم.",
+                    $"/Collection/Details/{id}");
+            }
+            else
+            {
+                await _notificationService.QueueUsersAsync(
+                    new[] { request.Product.DonorId },
+                    "تم سداد قيمة الطلب المباشر",
+                    $"اعتمدت الإدارة سداد '{request.Product.ProductName}' ({request.FeeAmount:0.00} ج.م) عبر {providerLabel}. يمكنك الآن تأكيد التسليم.",
+                    $"/Donation/Details/{request.ProductId}");
+            }
+        }
+
+        await _context.SaveChangesAsync();
+        await tx.CommitAsync();
+        await _notificationService.DispatchQueuedAsync();
+
+        TempData["Success"] = "تم اعتماد التحويل المالي وتحديث حالة الطلب بنجاح.";
+        return Redirect($"{Url.Action(nameof(Finance))}#pending-transfers");
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectWalletPayment(int id, string? reason)
+    {
+        var cleanReason = string.IsNullOrWhiteSpace(reason)
+            ? "بيانات أو صورة إيصال التحويل غير مطابقة."
+            : reason.Trim();
+        if (cleanReason.Length > 300)
+            cleanReason = cleanReason[..300];
+
+        await using var tx = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var updated = await _context.Requests
+            .Where(r => r.RequestId == id
+                     && !r.IsPaid
+                     && r.PaymentStatus == PaymentStatuses.PendingVerification
+                     && r.Status != RequestStatus.Cancelled
+                     && r.Status != RequestStatus.Rejected)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.PaymentStatus, PaymentStatuses.Unpaid)
+                .SetProperty(r => r.PaymentRejectionReason, cleanReason));
+
+        if (updated <= 0)
+        {
+            TempData["Error"] = "تعذر رفض التحويل؛ ربما تمت معالجته بالفعل أو تغيرت حالة الطلب.";
+            return Redirect($"{Url.Action(nameof(Finance))}#pending-transfers");
+        }
+
+        var request = await _context.Requests
+            .AsNoTracking()
+            .Include(r => r.Product)
+            .FirstOrDefaultAsync(r => r.RequestId == id);
+
+        if (request != null)
+        {
+            await WriteAuditAsync("WalletPaymentRejected", nameof(Request), id, cleanReason);
+
+            await _notificationService.QueueUsersAsync(
+                new[] { request.BeneficiaryId },
+                "تم رفض إيصال التحويل المالي",
+                $"تم رفض إيصال التحويل للطلب #{id} ({request.Product.ProductName}). السبب: {cleanReason}",
+                $"/Payment/Details/{id}");
+        }
+
+        await _context.SaveChangesAsync();
+        await tx.CommitAsync();
+        await _notificationService.DispatchQueuedAsync();
+
+        TempData["Success"] = "تم رفض التحويل وإرسال السبب إلى المستفيد.";
+        return Redirect($"{Url.Action(nameof(Finance))}#pending-transfers");
     }
 
     [HttpGet]

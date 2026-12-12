@@ -221,6 +221,15 @@ namespace Dawi.Data
                 entity.Property(r => r.RejectionReason).HasMaxLength(500);
                 entity.Property(r => r.FeeAmount).HasPrecision(18, 2);
                 entity.Property(r => r.ShippingFee).HasPrecision(18, 2).HasDefaultValue(0m);
+                entity.Property(r => r.PaymentStatus).IsRequired().HasMaxLength(30)
+                    .HasDefaultValue(PaymentStatuses.Unpaid);
+                entity.Property(r => r.PaymentProvider).HasMaxLength(30);
+                entity.Property(r => r.StripeSessionId).HasMaxLength(200);
+                entity.Property(r => r.StripePaymentIntentId).HasMaxLength(200);
+                entity.Property(r => r.SenderPaymentAccount).HasMaxLength(120);
+                entity.Property(r => r.TransferReference).HasMaxLength(100);
+                entity.Property(r => r.TransferReceiptPath).HasMaxLength(300);
+                entity.Property(r => r.PaymentRejectionReason).HasMaxLength(300);
                 entity.Property(r => r.DeliveryMethod).IsRequired().HasMaxLength(30)
                     .HasDefaultValue(DeliveryMethods.PharmacyPickup);
                 entity.Property(r => r.Governorate).HasMaxLength(100);
@@ -228,6 +237,7 @@ namespace Dawi.Data
                 entity.Property(r => r.RequestDate).HasDefaultValueSql("GETUTCDATE()");
                 entity.ToTable(t => t.HasCheckConstraint("CK_Request_RequestedQuantity", "[RequestedQuantity] > 0"));
                 entity.HasIndex(r => new { r.BeneficiaryId, r.Status });
+                entity.HasIndex(r => r.PaymentStatus);
 
                 // المستفيد -> طلباته
                 entity.HasOne(r => r.Beneficiary)

@@ -1,5 +1,7 @@
 
 
+using System.ComponentModel.DataAnnotations;
+
 namespace Dawi.Models
 {
     public class Request
@@ -21,6 +23,33 @@ namespace Dawi.Models
         public decimal FeeAmount { get; set; }
         public decimal ShippingFee { get; set; }
         public bool IsPaid { get; set; }
+
+        [MaxLength(30)]
+        public string PaymentStatus { get; set; } = PaymentStatuses.Unpaid;
+
+        [MaxLength(30)]
+        public string? PaymentProvider { get; set; }
+
+        public DateTime? PaidAt { get; set; }
+
+        [MaxLength(200)]
+        public string? StripeSessionId { get; set; }
+
+        [MaxLength(200)]
+        public string? StripePaymentIntentId { get; set; }
+
+        [MaxLength(120)]
+        public string? SenderPaymentAccount { get; set; }
+
+        [MaxLength(100)]
+        public string? TransferReference { get; set; }
+
+        [MaxLength(300)]
+        public string? TransferReceiptPath { get; set; }
+
+        [MaxLength(300)]
+        public string? PaymentRejectionReason { get; set; }
+
         public string DeliveryMethod { get; set; } = DeliveryMethods.PharmacyPickup;
         public string? Governorate { get; set; }
         public string? DeliveryAddress { get; set; }

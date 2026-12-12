@@ -1,9 +1,14 @@
 @model IEnumerable<Dawi.Models.Request>
+@using Dawi.Models
 @{
     ViewData["Title"] = "إدارة مواعيد الاستلام والتسليم";
     var list = Model.ToList();
     var waitingSchedule = list.Count(r => r.CollectionDate == null);
-    var readyToConfirm = list.Count(r => r.CollectionDate != null && (r.FeeAmount == 0 || r.IsPaid));
+    bool IsCashPickup(Request r) => r.PaymentStatus == PaymentStatuses.CashOnPickup
+        && !r.IsPaid
+        && r.DeliveryMethod == DeliveryMethods.PharmacyPickup
+        && r.Product?.PharmacyId != null;
+    var readyToConfirm = list.Count(r => r.CollectionDate != null && (r.FeeAmount == 0 || r.IsPaid || IsCashPickup(r)));
 }
 
 <div class="row g-4">
@@ -91,7 +96,8 @@
                         <tbody>
                             @foreach (var item in list)
                             {
-                                var canConfirm = item.CollectionDate != null && (item.FeeAmount == 0 || item.IsPaid);
+                                var isCashPickup = IsCashPickup(item);
+                                var canConfirm = item.CollectionDate != null && (item.FeeAmount == 0 || item.IsPaid || isCashPickup);
                                 <tr>
                                     <td>
                                         <div class="fw-bold">@item.Product?.ProductName</div>
@@ -121,6 +127,14 @@
                                         {
                                             <span class="badge-approved">@item.FeeAmount.ToString("0.00") ج.م (مدفوع)</span>
                                         }
+                                        else if (isCashPickup)
+                                        {
+                                            <span class="badge-pending">💵 @item.FeeAmount.ToString("0.00") ج.م (نقدي عند الاستلام)</span>
+                                        }
+                                        else if (item.PaymentStatus == PaymentStatuses.PendingVerification)
+                                        {
+                                            <span class="badge-info-soft">@item.FeeAmount.ToString("0.00") ج.م (قيد مراجعة التحويل)</span>
+                                        }
                                         else
                                         {
                                             <span class="badge-pending">@item.FeeAmount.ToString("0.00") ج.م (غير مدفوع)</span>
@@ -135,7 +149,9 @@
                                             {
                                                 <form asp-action="Confirm" asp-route-id="@item.RequestId" method="post" class="d-inline">
                                                     @Html.AntiForgeryToken()
-                                                    <button type="submit" class="btn btn-teal btn-sm">تأكيد التسليم</button>
+                                                    <button type="submit" class="btn btn-teal btn-sm">
+                                                        @(isCashPickup ? "تحصيل الكاش وتسليم" : "تأكيد التسليم")
+                                                    </button>
                                                 </form>
                                             }
                                         </div>

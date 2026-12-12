@@ -6,16 +6,27 @@
     var inv = CultureInfo.InvariantCulture;
     var pricing = ViewBag.PricingOptions as PricingOptions ?? new PricingOptions();
     var governorates = ViewBag.Governorates as IReadOnlyList<string> ?? EgyptianGovernorates.All;
+    var stripeTestMode = (bool)(ViewBag.StripeTestMode ?? false);
     var list = Model.ToList();
-    var unpaidList = list.Where(r => r.Status != RequestStatus.Cancelled && r.Status != RequestStatus.Rejected && r.FeeAmount > 0 && !r.IsPaid && r.RejectionReason == null && r.CollectedAt == null).ToList();
+
+    var activeUnpaid = list.Where(r => r.Status != RequestStatus.Cancelled
+                                    && r.Status != RequestStatus.Rejected
+                                    && r.FeeAmount > 0
+                                    && !r.IsPaid
+                                    && r.RejectionReason == null
+                                    && r.CollectedAt == null).ToList();
+
+    var awaitingPaymentCount = activeUnpaid.Count(r => r.PaymentStatus == PaymentStatuses.Unpaid);
+    var pendingOrCashCount = activeUnpaid.Count(r => r.PaymentStatus == PaymentStatuses.PendingVerification
+                                                  || r.PaymentStatus == PaymentStatuses.CashOnPickup);
     var paidCount = list.Count(r => r.IsPaid);
-    var totalDue = unpaidList.Sum(r => r.FeeAmount);
+    var totalDue = activeUnpaid.Sum(r => r.FeeAmount);
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4" dir="rtl">
     <div>
         <h3 class="fw-bold text-teal mb-1"><i class="bi bi-credit-card-2-front me-1"></i> المدفوعات ورسوم الاستلام</h3>
-        <p class="text-muted small mb-0">متابعة الطلبات وسداد المبالغ المستحقة</p>
+        <p class="text-muted small mb-0">متابعة الطلبات وسداد المبالغ المستحقة عبر البطاقة أو المحافظ المصرية أو الكاش بالصيدلية</p>
     </div>
     <a asp-controller="Category" asp-action="Index" class="btn btn-outline-teal btn-sm">
         <i class="bi bi-capsule"></i> تصفح المنتجات
@@ -31,22 +42,40 @@
     <div class="alert alert-danger rounded-3 mb-3">@TempData["ErrorMessage"]</div>
 }
 
-<!-- كروت ملخص المدفوعات -->
+@if (stripeTestMode)
+{
+    <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 rounded-3 mb-3" dir="rtl">
+        <div>
+            <i class="bi bi-shield-check me-1"></i>
+            <strong>وضع التجربة مفعّل (Stripe Test Mode):</strong>
+            يمكنك اختبار الدفع بالبطاقة البنكية باستخدام رقم البطاقة:
+            <code class="mx-1 px-2 py-1 rounded dawy-surface border" dir="ltr">4242 4242 4242 4242</code>
+        </div>
+    </div>
+}
+
+<!-- كروت ملخص المدفوعات (4 KPIs) -->
 <div class="row g-3 mb-4 text-center" dir="rtl">
-    <div class="col-md-4">
-        <div class="dawy-card p-3">
-            <div class="text-muted small">إجمالي المبلغ المستحق حالياً</div>
+    <div class="col-6 col-lg-3">
+        <div class="dawy-card p-3 h-100">
+            <div class="text-muted small">إجمالي المستحق حالياً</div>
             <h3 id="summaryTotalDue" class="fw-bold text-warning mt-1 mb-0">@totalDue.ToString("0.00") ج.م</h3>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="dawy-card p-3">
-            <div class="text-muted small">طلبات بانتظار الدفع</div>
-            <h3 class="fw-bold text-teal mt-1 mb-0">@unpaidList.Count</h3>
+    <div class="col-6 col-lg-3">
+        <div class="dawy-card p-3 h-100">
+            <div class="text-muted small">بانتظار الدفع</div>
+            <h3 class="fw-bold text-teal mt-1 mb-0">@awaitingPaymentCount</h3>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="dawy-card p-3">
+    <div class="col-6 col-lg-3">
+        <div class="dawy-card p-3 h-100">
+            <div class="text-muted small">بانتظار مراجعة / كاش بالصيدلية</div>
+            <h3 class="fw-bold text-info mt-1 mb-0">@pendingOrCashCount</h3>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="dawy-card p-3 h-100">
             <div class="text-muted small">مدفوعات مكتملة</div>
             <h3 class="fw-bold text-success mt-1 mb-0">@paidCount</h3>
         </div>
@@ -79,10 +108,18 @@
                     @foreach (var item in list)
                     {
                         var isDirectNoPharmacy = item.Product != null && item.Product.ListingFlow == ListingFlows.DirectC2C && !item.Product.PharmacyId.HasValue;
-                        var canEditDelivery = !item.IsPaid && item.RejectionReason == null && item.CollectedAt == null && item.Status != RequestStatus.Cancelled && item.Status != RequestStatus.Rejected;
+                        var isActiveOrder = item.Status != RequestStatus.Cancelled
+                                            && item.Status != RequestStatus.Rejected
+                                            && item.RejectionReason == null
+                                            && item.CollectedAt == null;
+                        var canEditDelivery = isActiveOrder
+                                              && !item.IsPaid
+                                              && item.PaymentStatus != PaymentStatuses.PendingVerification;
                         var canPay = canEditDelivery
                                      && item.FeeAmount > 0
                                      && (item.CollectionDate != null || isDirectNoPharmacy);
+                        var allowCashOnPickup = item.Product?.PharmacyId.HasValue == true
+                                                && item.DeliveryMethod == DeliveryMethods.PharmacyPickup;
                         var originGov = !string.IsNullOrWhiteSpace(item.Product?.Pharmacy?.Governorate)
                             ? item.Product!.Pharmacy!.Governorate
                             : (!string.IsNullOrWhiteSpace(item.Product?.Governorate) ? item.Product!.Governorate : "القاهرة");
@@ -96,9 +133,11 @@
                         var currentRowMode = isPickup
                             ? "self"
                             : (EgyptianGovernorates.IsSameGovernorate(originGov, item.Governorate) ? "same" : "diff");
+                        var countsInDue = isActiveOrder && !item.IsPaid && item.FeeAmount > 0;
 
                         <tr class="payment-order-row"
-                            data-unpaid="@(canEditDelivery ? "true" : "false")"
+                            data-unpaid="@(countsInDue ? "true" : "false")"
+                            data-live-total="@item.FeeAmount.ToString(inv)"
                             data-subtotal="@itemsSubtotal.ToString(inv)"
                             data-discount="@(item.AidRequests.FirstOrDefault(a => a.Status == AidStatuses.Approved)?.DiscountPercent ?? 0)"
                             data-origin-gov="@originGov">
@@ -170,29 +209,60 @@
                                 <partial name="_OrderPricing" model="item" />
                             </td>
                             <td>
-                                @if (item.Status == RequestStatus.Cancelled) { <span class="badge-rejected">طلب ملغى</span> }
-                                else if (item.RejectionReason != null)
+                                @if (item.Status == RequestStatus.Cancelled)
+                                {
+                                    <span class="badge-rejected">طلب ملغى</span>
+                                }
+                                else if (item.Status == RequestStatus.Rejected || item.RejectionReason != null)
                                 {
                                     <span class="badge-rejected">طلب مرفوض</span>
                                 }
                                 else if (item.IsPaid)
                                 {
-                                    <span class="badge-approved">تم الدفع</span>
+                                    <span class="badge-approved text-nowrap">✓ تم الدفع</span>
+                                    @if (!string.IsNullOrWhiteSpace(item.PaymentProvider))
+                                    {
+                                        <small class="d-block text-muted mt-1">@PaymentProviders.GetLabel(item.PaymentProvider)</small>
+                                    }
+                                }
+                                else if (item.FeeAmount <= 0)
+                                {
+                                    <span class="badge dawy-surface-alt dawy-theme-text border">مجاني</span>
+                                }
+                                else if (item.PaymentStatus == PaymentStatuses.PendingVerification)
+                                {
+                                    <span class="badge-info-soft text-nowrap">بانتظار مراجعة الأدمن</span>
+                                    <small class="d-block text-muted mt-1">@PaymentProviders.GetLabel(item.PaymentProvider)</small>
+                                }
+                                else if (item.PaymentStatus == PaymentStatuses.CashOnPickup)
+                                {
+                                    <span class="badge-pending text-nowrap">💵 دفع نقدي عند الاستلام من الصيدلية</span>
                                 }
                                 else
                                 {
-                                    <span class="badge-pending text-nowrap">غير مدفوع</span>
+                                    <span class="badge-pending text-nowrap">بانتظار الدفع</span>
+                                }
+
+                                @if (!item.IsPaid && !string.IsNullOrWhiteSpace(item.PaymentRejectionReason))
+                                {
+                                    <small class="d-block text-danger mt-1">رفض الإيصال: @item.PaymentRejectionReason</small>
                                 }
                             </td>
                             <td class="text-center">
-                                <div class="d-inline-flex gap-2">
+                                <div class="d-inline-flex flex-wrap justify-content-center gap-2">
                                     <a asp-action="Details" asp-route-id="@item.RequestId" class="btn btn-outline-teal btn-sm">تفاصيل</a>
                                     @if (canPay)
                                     {
-                                        <form asp-action="Pay" asp-route-id="@item.RequestId" method="post" class="d-inline">
-                                            @Html.AntiForgeryToken()
-                                            <button type="submit" class="btn btn-teal btn-sm">ادفع الآن</button>
-                                        </form>
+                                        <button type="button"
+                                                class="btn btn-teal btn-sm js-open-payment-modal"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#paymentMethodsModal"
+                                                data-request-id="@item.RequestId"
+                                                data-product-name="@item.Product?.ProductName"
+                                                data-amount="@item.FeeAmount.ToString("0.00")"
+                                                data-allow-cash="@(allowCashOnPickup ? "true" : "false")">
+                                            @(item.PaymentStatus == PaymentStatuses.CashOnPickup ? "تغيير / ادفع الآن" : "ادفع الآن")
+                                        </button>
                                     }
                                 </div>
                             </td>
@@ -203,6 +273,8 @@
         </div>
     }
 </div>
+
+<partial name="_PaymentMethodsModal" />
 
 @section Scripts {
     <script>
@@ -234,7 +306,6 @@
                 var originGov = row.getAttribute('data-origin-gov') || '';
                 var form = row.querySelector('.row-delivery-form');
                 if (!form) {
-                    row.setAttribute('data-live-total', subtotal);
                     return;
                 }
 
@@ -297,7 +368,51 @@
 
                 updateRow(false);
             });
+
+            // Payment modal binding
+            var modalEl = document.getElementById('paymentMethodsModal');
+            if (modalEl) {
+                var idInputs = modalEl.querySelectorAll('.pm-order-id-input');
+                var orderIdText = document.getElementById('pmOrderIdText');
+                var productNameEl = document.getElementById('pmProductName');
+                var amountEl = document.getElementById('pmAmountText');
+                var cashTabItem = document.getElementById('pmCashTabItem');
+                var cashPane = document.getElementById('pm-pane-cash');
+                var cardTabBtn = document.getElementById('pm-tab-card');
+
+                document.querySelectorAll('.js-open-payment-modal').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        var reqId = btn.getAttribute('data-request-id') || '';
+                        var prodName = btn.getAttribute('data-product-name') || '';
+                        var amount = btn.getAttribute('data-amount') || '0.00';
+                        var allowCash = btn.getAttribute('data-allow-cash') === 'true';
+
+                        idInputs.forEach(function (inp) { inp.value = reqId; });
+                        if (orderIdText) orderIdText.textContent = reqId;
+                        if (productNameEl) productNameEl.textContent = prodName;
+                        if (amountEl) amountEl.textContent = amount;
+
+                        if (cashTabItem) cashTabItem.classList.toggle('d-none', !allowCash);
+                        if (cashPane) cashPane.classList.toggle('d-none', !allowCash);
+
+                        if (cardTabBtn && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
+                            bootstrap.Tab.getOrCreateInstance(cardTabBtn).show();
+                        }
+                    });
+                });
+
+                modalEl.querySelectorAll('.pm-copy-btn').forEach(function (copyBtn) {
+                    copyBtn.addEventListener('click', function () {
+                        var text = copyBtn.getAttribute('data-copy-text') || '';
+                        if (!text || !navigator.clipboard) return;
+                        navigator.clipboard.writeText(text).then(function () {
+                            var prev = copyBtn.innerHTML;
+                            copyBtn.innerHTML = '<i class="bi bi-check2 me-1"></i> تم النسخ';
+                            setTimeout(function () { copyBtn.innerHTML = prev; }, 1800);
+                        }).catch(function () { });
+                    });
+                });
+            }
         })();
     </script>
 }
-

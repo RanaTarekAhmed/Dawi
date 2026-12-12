@@ -1,15 +1,20 @@
 @model Dawi.Models.Request
+@using Dawi.Models
 @{
     ViewData["Title"] = "تفاصيل الدفع";
-    var isDirectNoPharmacy = Model.Product != null && Model.Product.ListingFlow == Dawi.Models.ListingFlows.DirectC2C && !Model.Product.PharmacyId.HasValue;
-    var canPay = Model.Status != RequestStatus.Cancelled && Model.Status != RequestStatus.Rejected && !Model.IsPaid
+    var isDirectNoPharmacy = Model.Product != null && Model.Product.ListingFlow == ListingFlows.DirectC2C && !Model.Product.PharmacyId.HasValue;
+    var allowCashOnPickup = Model.Product?.PharmacyId.HasValue == true && Model.DeliveryMethod == DeliveryMethods.PharmacyPickup;
+    var canPay = Model.Status != RequestStatus.Cancelled
+                 && Model.Status != RequestStatus.Rejected
+                 && !Model.IsPaid
                  && Model.RejectionReason == null
                  && Model.CollectedAt == null
                  && Model.FeeAmount > 0
+                 && Model.PaymentStatus != PaymentStatuses.PendingVerification
                  && (Model.CollectionDate != null || isDirectNoPharmacy);
 }
 
-<div class="row justify-content-center py-3">
+<div class="row justify-content-center py-3" dir="rtl">
     <div class="col-12 col-md-9 col-lg-7">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h4 class="fw-bold text-teal mb-0">
@@ -21,24 +26,35 @@
         </div>
 
         <div class="dawy-card p-4 p-md-5">
-            <div class="d-flex justify-content-between align-items-center pb-3 mb-4 border-bottom">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-4 border-bottom">
                 <div>
                     <div class="text-muted small">المبلغ المطلوب</div>
                     <h2 class="fw-bold text-teal mb-0">@Model.FeeAmount.ToString("0.00") ج.م</h2>
                 </div>
                 <div>
-                    @if (Model.Status == RequestStatus.Cancelled) { <span class="badge-rejected">طلب ملغى</span> }
-                    else if (Model.RejectionReason != null)
+                    @if (Model.Status == RequestStatus.Cancelled)
+                    {
+                        <span class="badge-rejected">طلب ملغى</span>
+                    }
+                    else if (Model.Status == RequestStatus.Rejected || Model.RejectionReason != null)
                     {
                         <span class="badge-rejected">طلب مرفوض</span>
                     }
                     else if (Model.IsPaid)
                     {
-                        <span class="badge-approved">تم الدفع</span>
+                        <span class="badge-approved">✓ تم الدفع</span>
                     }
                     else if (Model.FeeAmount <= 0)
                     {
                         <span class="badge dawy-surface-alt dawy-theme-text border px-3 py-2">مجاني</span>
+                    }
+                    else if (Model.PaymentStatus == PaymentStatuses.PendingVerification)
+                    {
+                        <span class="badge-info-soft">بانتظار مراجعة الأدمن</span>
+                    }
+                    else if (Model.PaymentStatus == PaymentStatuses.CashOnPickup)
+                    {
+                        <span class="badge-pending">💵 دفع نقدي عند الاستلام من الصيدلية</span>
                     }
                     else
                     {
@@ -48,6 +64,7 @@
             </div>
 
             <partial name="_OrderPricing" model="Model" />
+
             <table class="table table-bordered align-middle mb-4">
                 <tr>
                     <th class="dawy-surface-alt w-35">اسم الدواء</th>
@@ -64,7 +81,7 @@
                 <tr>
                     <th class="dawy-surface-alt">طريقة الاستلام / التوصيل</th>
                     <td>
-                        @Dawi.Models.DeliveryMethods.GetLabel(Model.DeliveryMethod)
+                        @DeliveryMethods.GetLabel(Model.DeliveryMethod)
                         @if (!string.IsNullOrWhiteSpace(Model.Governorate))
                         {
                             <span class="text-muted small">(@Model.Governorate)</span>
@@ -75,6 +92,74 @@
                     <th class="dawy-surface-alt">رسوم الشحن</th>
                     <td>@Model.ShippingFee.ToString("0.00") ج.م</td>
                 </tr>
+                <tr>
+                    <th class="dawy-surface-alt">حالة الدفع</th>
+                    <td>
+                        @switch (Model.PaymentStatus)
+                        {
+                            case PaymentStatuses.Paid:
+                                <span class="text-success fw-semibold">تم الدفع</span>
+                                break;
+                            case PaymentStatuses.PendingVerification:
+                                <span class="text-info fw-semibold">بانتظار مراجعة الإدارة</span>
+                                break;
+                            case PaymentStatuses.CashOnPickup:
+                                <span class="text-warning fw-semibold">نقداً عند الاستلام من الصيدلية</span>
+                                break;
+                            default:
+                                <span class="text-muted">غير مدفوع</span>
+                                break;
+                        }
+                    </td>
+                </tr>
+                @if (!string.IsNullOrWhiteSpace(Model.PaymentProvider))
+                {
+                    <tr>
+                        <th class="dawy-surface-alt">وسيلة الدفع</th>
+                        <td>@PaymentProviders.GetLabel(Model.PaymentProvider)</td>
+                    </tr>
+                }
+                @if (Model.PaidAt.HasValue)
+                {
+                    <tr>
+                        <th class="dawy-surface-alt">تاريخ إتمام الدفع</th>
+                        <td dir="ltr" style="text-align: right;">@Model.PaidAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                    </tr>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.StripeSessionId) && Model.PaymentProvider == PaymentProviders.Stripe)
+                {
+                    <tr>
+                        <th class="dawy-surface-alt">معرّف جلسة Stripe</th>
+                        <td dir="ltr" style="text-align: right;">
+                            <code class="small text-break">@Model.StripeSessionId</code>
+                        </td>
+                    </tr>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.SenderPaymentAccount))
+                {
+                    <tr>
+                        <th class="dawy-surface-alt">الحساب المحوّل منه</th>
+                        <td dir="ltr" style="text-align: right;">@Model.SenderPaymentAccount</td>
+                    </tr>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.TransferReference))
+                {
+                    <tr>
+                        <th class="dawy-surface-alt">الرقم المرجعي للتحويل</th>
+                        <td dir="ltr" style="text-align: right;"><code>@Model.TransferReference</code></td>
+                    </tr>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.TransferReceiptPath))
+                {
+                    <tr>
+                        <th class="dawy-surface-alt">إيصال التحويل المرفق</th>
+                        <td>
+                            <a asp-action="Receipt" asp-route-id="@Model.RequestId" target="_blank" rel="noopener noreferrer" class="btn btn-outline-teal btn-sm">
+                                <i class="bi bi-image me-1"></i> عرض إيصال التحويل
+                            </a>
+                        </td>
+                    </tr>
+                }
                 <tr>
                     <th class="dawy-surface-alt">تاريخ الطلب</th>
                     <td dir="ltr" style="text-align: right;">@Model.RequestDate.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
@@ -101,19 +186,54 @@
                 }
             </table>
 
-            @if (canPay)
+            @if (!Model.IsPaid && !string.IsNullOrWhiteSpace(Model.PaymentRejectionReason))
             {
-                <form asp-action="Pay" asp-route-id="@Model.RequestId" method="post">
-                    @Html.AntiForgeryToken()
-                    <button type="submit" class="btn btn-teal btn-lg w-100 py-2">
-                        <i class="bi bi-check2-circle me-1"></i> تأكيد ودفع @Model.FeeAmount.ToString("0.00") ج.م الآن
-                    </button>
-                </form>
+                <div class="alert alert-danger mb-3">
+                    <strong>تم رفض إيصال التحويل السابق:</strong> @Model.PaymentRejectionReason
+                </div>
+            }
+
+            @if (Model.PaymentStatus == PaymentStatuses.CashOnPickup && !Model.IsPaid)
+            {
+                <div class="alert alert-warning mb-3">
+                    <div class="fw-bold mb-1">💵 تعليمات الدفع نقداً عند الاستلام من الصيدلية</div>
+                    <div class="small">
+                        يرجى إحضار مبلغ <strong>@Model.FeeAmount.ToString("0.00") ج.م</strong> نقداً وتسليمه للصيدلي في
+                        <strong>@(Model.Product?.Pharmacy?.PharmacyName ?? "الصيدلية المختارة")</strong>
+                        @if (!string.IsNullOrWhiteSpace(Model.Product?.Pharmacy?.Address))
+                        {
+                            <span>(@Model.Product!.Pharmacy!.Address)</span>
+                        }
+                        عند استلام الطلب. يمكنك أيضاً تغيير وسيلة الدفع إلكترونياً قبل الاستلام بالضغط على الزر أدناه.
+                    </div>
+                </div>
+            }
+
+            @if (Model.PaymentStatus == PaymentStatuses.PendingVerification && !Model.IsPaid)
+            {
+                <div class="alert alert-info mb-0">
+                    <i class="bi bi-hourglass-split me-1"></i>
+                    تم استلام إيصال التحويل عبر <strong>@PaymentProviders.GetLabel(Model.PaymentProvider)</strong> وهو قيد المراجعة من الإدارة حالياً. سيصلك إشعار فور الاعتماد.
+                </div>
+            }
+            else if (canPay)
+            {
+                <button type="button"
+                        class="btn btn-teal btn-lg w-100 py-2 js-open-payment-modal"
+                        data-bs-toggle="modal"
+                        data-bs-target="#paymentMethodsModal"
+                        data-request-id="@Model.RequestId"
+                        data-product-name="@Model.Product?.ProductName"
+                        data-amount="@Model.FeeAmount.ToString("0.00")"
+                        data-allow-cash="@(allowCashOnPickup ? "true" : "false")">
+                    <i class="bi bi-wallet2 me-1"></i>
+                    @(Model.PaymentStatus == PaymentStatuses.CashOnPickup ? $"تغيير وسيلة الدفع / سداد {Model.FeeAmount:0.00} ج.م الآن" : $"ادفع {Model.FeeAmount:0.00} ج.م الآن")
+                </button>
             }
             else if (Model.IsPaid)
             {
                 <div class="alert alert-success text-center mb-0">
-                    <i class="bi bi-check-circle-fill me-1"></i> تم سداد رسوم هذا الطلب بنجاح.
+                    <i class="bi bi-check-circle-fill me-1"></i> تم سداد رسوم هذا الطلب بنجاح (@PaymentProviders.GetLabel(Model.PaymentProvider)).
                 </div>
             }
             else if (Model.RejectionReason != null)
@@ -132,3 +252,54 @@
     </div>
 </div>
 
+<partial name="_PaymentMethodsModal" />
+
+@section Scripts {
+    <script>
+        (function () {
+            var modalEl = document.getElementById('paymentMethodsModal');
+            if (!modalEl) return;
+
+            var idInputs = modalEl.querySelectorAll('.pm-order-id-input');
+            var orderIdText = document.getElementById('pmOrderIdText');
+            var productNameEl = document.getElementById('pmProductName');
+            var amountEl = document.getElementById('pmAmountText');
+            var cashTabItem = document.getElementById('pmCashTabItem');
+            var cashPane = document.getElementById('pm-pane-cash');
+            var cardTabBtn = document.getElementById('pm-tab-card');
+
+            document.querySelectorAll('.js-open-payment-modal').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var reqId = btn.getAttribute('data-request-id') || '';
+                    var prodName = btn.getAttribute('data-product-name') || '';
+                    var amount = btn.getAttribute('data-amount') || '0.00';
+                    var allowCash = btn.getAttribute('data-allow-cash') === 'true';
+
+                    idInputs.forEach(function (inp) { inp.value = reqId; });
+                    if (orderIdText) orderIdText.textContent = reqId;
+                    if (productNameEl) productNameEl.textContent = prodName;
+                    if (amountEl) amountEl.textContent = amount;
+
+                    if (cashTabItem) cashTabItem.classList.toggle('d-none', !allowCash);
+                    if (cashPane) cashPane.classList.toggle('d-none', !allowCash);
+
+                    if (cardTabBtn && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
+                        bootstrap.Tab.getOrCreateInstance(cardTabBtn).show();
+                    }
+                });
+            });
+
+            modalEl.querySelectorAll('.pm-copy-btn').forEach(function (copyBtn) {
+                copyBtn.addEventListener('click', function () {
+                    var text = copyBtn.getAttribute('data-copy-text') || '';
+                    if (!text || !navigator.clipboard) return;
+                    navigator.clipboard.writeText(text).then(function () {
+                        var prev = copyBtn.innerHTML;
+                        copyBtn.innerHTML = '<i class="bi bi-check2 me-1"></i> تم النسخ';
+                        setTimeout(function () { copyBtn.innerHTML = prev; }, 1800);
+                    }).catch(function () { });
+                });
+            });
+        })();
+    </script>
+}

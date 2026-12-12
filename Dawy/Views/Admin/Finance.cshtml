@@ -1,29 +1,199 @@
 @model IReadOnlyList<Request>
-@{ ViewData["Title"] = "التقارير المالية"; }
-<div class="row g-4"><aside class="col-lg-3"><partial name="_AdminSidebar" /></aside><div class="col-lg-9">
-<h1 class="h3">التقارير المالية</h1>
-<partial name="_FinanceSummary" model="(Dawi.ViewModels.FinanceSummary)ViewBag.Finance" />
-<h2 class="h5">سجل الطلبات</h2>
-<form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
-    <label>حالة الدفع<select name="status" class="form-select">
-    @foreach (var (key, label) in new[] { ("All","الكل"), ("Paid","مدفوع"), ("Unpaid","غير مدفوع"), ("Free","مجاني") })
-    { <option value="@key" selected="@(ViewBag.Status == key)">@label</option> }
-    </select></label>
-    <label>من تاريخ<input type="date" class="form-control" name="fromDate" value="@ViewBag.FromDate" /></label>
-    <label>إلى تاريخ<input type="date" class="form-control" name="toDate" value="@ViewBag.ToDate" /></label>
-    <button class="btn btn-teal">عرض الطلبات</button>
-</form>
-<div class="table-responsive"><table class="table align-middle">
-<thead><tr><th>الطلب</th><th>الصنف</th><th>المسار</th><th>الكمية</th><th>حصة البائع</th><th>الصيدلية (5%)</th><th>المنصة (5%)</th><th>الشحن</th><th>الإجمالي (ج.م)</th><th>الحالة</th><th>التاريخ</th></tr></thead><tbody>
-@foreach (var r in Model)
-{
-    <tr><td>@r.RequestId</td><td>@r.Product.ProductName</td><td>@ListingFlows.GetLabel(r.Product.ListingFlow)</td><td>@r.RequestedQuantity</td>
-    <td>@((r.Product.SellerPrice * r.RequestedQuantity).ToString("0.00"))</td>
-    <td>@((r.Product.PharmacyCommission * r.RequestedQuantity).ToString("0.00"))</td>
-    <td>@((r.Product.PlatformFee * r.RequestedQuantity).ToString("0.00"))</td>
-    <td>@r.ShippingFee.ToString("0.00")</td><td>@r.FeeAmount.ToString("0.00")</td>
-    <td>@(r.Status == RequestStatus.Cancelled ? "ملغى" : r.Status == RequestStatus.Rejected ? "مرفوض" : r.IsPaid ? "مدفوع" : r.FeeAmount == 0 ? "مجاني" : "غير مدفوع")</td>
-    <td>@r.RequestDate.ToString("yyyy-MM-dd")</td></tr>
+@using Dawi.Models
+@{
+    ViewData["Title"] = "التقارير المالية";
+    var pendingTransfers = ViewBag.PendingTransfers as IReadOnlyList<Request> ?? Array.Empty<Request>();
 }
-@if (Model.Count == 0) { <tr><td colspan="11">لا توجد طلبات مطابقة.</td></tr> }
-</tbody></table></div></div></div>
+
+<div class="row g-4" dir="rtl">
+    <aside class="col-lg-3">
+        <partial name="_AdminSidebar" />
+    </aside>
+    <div class="col-lg-9">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h1 class="h3 fw-bold text-teal mb-0">التقارير المالية ومراجعة التحويلات</h1>
+        </div>
+
+        @if (TempData["Success"] is string success)
+        {
+            <div class="alert alert-success rounded-3 mb-3">@success</div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger rounded-3 mb-3">@error</div>
+        }
+
+        <partial name="_FinanceSummary" model="(Dawi.ViewModels.FinanceSummary)ViewBag.Finance" />
+
+        <!-- قسم مراجعة تحويلات فودافون كاش وإنستا باي -->
+        <section id="pending-transfers" class="dawy-card p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold text-teal mb-1">
+                        <i class="bi bi-patch-check me-1"></i> تحويلات بانتظار المراجعة (فودافون كاش / إنستا باي)
+                    </h2>
+                    <p class="text-muted small mb-0">مراجعة إيصالات التحويل البنكية والمحافظ المصرية واعتماد الدفع أو رفضه</p>
+                </div>
+                <span class="badge-pending">@pendingTransfers.Count بانتظار المراجعة</span>
+            </div>
+
+            @if (pendingTransfers.Count == 0)
+            {
+                <div class="text-center text-muted py-4 dawy-surface-alt rounded-3 border">
+                    <i class="bi bi-check2-all fs-3 d-block mb-1 text-teal"></i>
+                    لا توجد تحويلات معلّقة بانتظار المراجعة حالياً.
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var item in pendingTransfers)
+                    {
+                        <article class="p-3 rounded-3 border dawy-surface-alt">
+                            <div class="row g-3 align-items-center">
+                                <div class="col-md-7">
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                        <span class="fw-bold">الطلب #@item.RequestId — @item.Product?.ProductName</span>
+                                        <span class="badge-info-soft">@PaymentProviders.GetLabel(item.PaymentProvider)</span>
+                                        <span class="badge-approved">@item.FeeAmount.ToString("0.00") ج.م</span>
+                                    </div>
+                                    <div class="small text-muted mb-1">
+                                        المستفيد: <strong class="dawy-theme-text">@item.Beneficiary?.FullName</strong>
+                                        @if (!string.IsNullOrWhiteSpace(item.Beneficiary?.PhoneNumber))
+                                        {
+                                            <span class="ms-2" dir="ltr">(@item.Beneficiary!.PhoneNumber)</span>
+                                        }
+                                    </div>
+                                    <div class="small">
+                                        <span class="text-muted">الحساب المحوّل منه:</span>
+                                        <code dir="ltr" class="mx-1">@item.SenderPaymentAccount</code>
+                                        <span class="text-muted">· المرجع:</span>
+                                        <code dir="ltr" class="mx-1">@item.TransferReference</code>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(item.TransferReceiptPath))
+                                    {
+                                        <div class="mt-2">
+                                            <a asp-controller="Payment" asp-action="Receipt" asp-route-id="@item.RequestId" target="_blank" rel="noopener noreferrer" class="btn btn-outline-teal btn-sm">
+                                                <i class="bi bi-image me-1"></i> فتح صورة الإيصال
+                                            </a>
+                                        </div>
+                                    }
+                                </div>
+                                <div class="col-md-5">
+                                    <div class="d-flex flex-column gap-2">
+                                        <form asp-action="ApproveWalletPayment" asp-route-id="@item.RequestId" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-teal btn-sm w-100">
+                                                <i class="bi bi-check-circle me-1"></i> اعتماد الدفع وتفعيل الطلب
+                                            </button>
+                                        </form>
+
+                                        <form asp-action="RejectWalletPayment" asp-route-id="@item.RequestId" method="post" class="d-flex gap-2">
+                                            @Html.AntiForgeryToken()
+                                            <input type="text" name="reason" class="form-control form-control-sm" maxlength="300" placeholder="سبب الرفض (اختياري)" />
+                                            <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">رفض</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+
+        <!-- سجل الطلبات المالي -->
+        <section class="dawy-card p-4">
+            <h2 class="h5 fw-bold text-teal mb-3">سجل الطلبات</h2>
+            <form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
+                <label>
+                    حالة الدفع
+                    <select name="status" class="form-select">
+                        @foreach (var (key, label) in new[] { ("All", "الكل"), ("Paid", "مدفوع"), ("Unpaid", "غير مدفوع"), ("Free", "مجاني") })
+                        {
+                            <option value="@key" selected="@(ViewBag.Status == key)">@label</option>
+                        }
+                    </select>
+                </label>
+                <label>من تاريخ<input type="date" class="form-control" name="fromDate" value="@ViewBag.FromDate" /></label>
+                <label>إلى تاريخ<input type="date" class="form-control" name="toDate" value="@ViewBag.ToDate" /></label>
+                <button class="btn btn-teal">عرض الطلبات</button>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>الطلب</th>
+                            <th>الصنف</th>
+                            <th>المسار</th>
+                            <th>الكمية</th>
+                            <th>حصة البائع</th>
+                            <th>الصيدلية (5%)</th>
+                            <th>المنصة (5%)</th>
+                            <th>الشحن</th>
+                            <th>الإجمالي (ج.م)</th>
+                            <th>الحالة</th>
+                            <th>التاريخ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model)
+                        {
+                            <tr>
+                                <td>@r.RequestId</td>
+                                <td>@r.Product.ProductName</td>
+                                <td>@ListingFlows.GetLabel(r.Product.ListingFlow)</td>
+                                <td>@r.RequestedQuantity</td>
+                                <td>@((r.Product.SellerPrice * r.RequestedQuantity).ToString("0.00"))</td>
+                                <td>@((r.Product.PharmacyCommission * r.RequestedQuantity).ToString("0.00"))</td>
+                                <td>@((r.Product.PlatformFee * r.RequestedQuantity).ToString("0.00"))</td>
+                                <td>@r.ShippingFee.ToString("0.00")</td>
+                                <td class="fw-semibold">@r.FeeAmount.ToString("0.00")</td>
+                                <td>
+                                    @if (r.Status == RequestStatus.Cancelled)
+                                    {
+                                        <span class="badge-rejected">ملغى</span>
+                                    }
+                                    else if (r.Status == RequestStatus.Rejected)
+                                    {
+                                        <span class="badge-rejected">مرفوض</span>
+                                    }
+                                    else if (r.IsPaid)
+                                    {
+                                        <span class="badge-approved">مدفوع</span>
+                                    }
+                                    else if (r.FeeAmount == 0)
+                                    {
+                                        <span class="badge dawy-surface-alt dawy-theme-text border">مجاني</span>
+                                    }
+                                    else if (r.PaymentStatus == PaymentStatuses.PendingVerification)
+                                    {
+                                        <span class="badge-info-soft text-nowrap">قيد المراجعة</span>
+                                    }
+                                    else if (r.PaymentStatus == PaymentStatuses.CashOnPickup)
+                                    {
+                                        <span class="badge-pending text-nowrap">كاش بالصيدلية</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-pending text-nowrap">غير مدفوع</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(r.PaymentProvider))
+                                    {
+                                        <small class="d-block text-muted mt-1">@PaymentProviders.GetLabel(r.PaymentProvider)</small>
+                                    }
+                                </td>
+                                <td class="text-nowrap">@r.RequestDate.ToString("yyyy-MM-dd")</td>
+                            </tr>
+                        }
+                        @if (Model.Count == 0)
+                        {
+                            <tr><td colspan="11" class="text-center text-muted py-4">لا توجد طلبات مطابقة.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</div>

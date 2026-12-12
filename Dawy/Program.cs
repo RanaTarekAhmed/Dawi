@@ -73,6 +73,14 @@ namespace Dawi
             builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection(PricingOptions.SectionName));
             builder.Services.AddSingleton<IPricingCalculator, PricingCalculator>();
 
+            // Multi-Gateway Payments (Stripe + Egyptian Wallets + Cash on Pickup)
+            builder.Services.Configure<StripeOptions>(builder.Configuration.GetSection(StripeOptions.SectionName));
+            builder.Services.Configure<EgyptianWalletOptions>(builder.Configuration.GetSection(EgyptianWalletOptions.SectionName));
+            builder.Services.AddScoped<IPaymentService, StripePaymentService>();
+            var stripeSecretKey = builder.Configuration["Stripe:SecretKey"];
+            if (!string.IsNullOrWhiteSpace(stripeSecretKey))
+                Stripe.StripeConfiguration.ApiKey = stripeSecretKey;
+
             // Email (OTP) — SMTP في الإنتاج، أو Console في التطوير عند عدم تهيئة SMTP.
             builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Email"));
 
@@ -193,6 +201,7 @@ namespace Dawi
                 ? Path.Combine(app.Environment.ContentRootPath, "wwwroot")
                 : app.Environment.WebRootPath;
             Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "uploads", "aid-prescriptions"));
+            Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "App_Data", "payment-receipts"));
             Directory.CreateDirectory(Path.Combine(webRootPath, "uploads"));
             Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "complaints"));
             Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "prescriptions"));

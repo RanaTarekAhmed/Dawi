@@ -120,23 +120,73 @@ namespace Dawi.Controllers
         public async Task<IActionResult> Confirm(int id)
         {
             await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-            var request = await ManageableRequests().FirstOrDefaultAsync(r => r.RequestId == id);
+            var request = await ManageableRequests()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.RequestId == id);
             if (request == null)
                 return NotFound();
 
             if (request.Status == RequestStatus.Cancelled || request.Status == RequestStatus.Rejected || request.RejectionReason != null || request.CollectedAt != null)
                 return Back("لا يمكن تأكيد استلام هذا الطلب.");
 
-            if (request.FeeAmount > 0 && !request.IsPaid)
+            var isCashCollection = request.FeeAmount > 0
+                && !request.IsPaid
+                && request.PaymentStatus == PaymentStatuses.CashOnPickup
+                && request.DeliveryMethod == DeliveryMethods.PharmacyPickup
+                && request.Product.PharmacyId != null;
+
+            if (request.FeeAmount > 0 && !request.IsPaid && !isCashCollection)
                 return Back("لم يتم دفع الرسوم المطلوبة لهذا الطلب بعد.");
 
-            request.CollectedAt = DateTime.UtcNow;
-            request.Status = RequestStatus.Collected;
+            var now = DateTime.UtcNow;
+            int updated;
+
+            if (isCashCollection)
+            {
+                updated = await _context.Requests
+                    .Where(r => r.RequestId == id
+                             && r.Status != RequestStatus.Cancelled
+                             && r.Status != RequestStatus.Rejected
+                             && r.RejectionReason == null
+                             && r.CollectedAt == null
+                             && !r.IsPaid
+                             && r.FeeAmount > 0
+                             && r.PaymentStatus == PaymentStatuses.CashOnPickup
+                             && r.DeliveryMethod == DeliveryMethods.PharmacyPickup
+                             && r.Product.PharmacyId != null)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(r => r.IsPaid, true)
+                        .SetProperty(r => r.PaymentStatus, PaymentStatuses.Paid)
+                        .SetProperty(r => r.PaymentProvider, PaymentProviders.CashOnPickup)
+                        .SetProperty(r => r.PaidAt, now)
+                        .SetProperty(r => r.CollectedAt, now)
+                        .SetProperty(r => r.Status, RequestStatus.Collected));
+            }
+            else
+            {
+                updated = await _context.Requests
+                    .Where(r => r.RequestId == id
+                             && r.Status != RequestStatus.Cancelled
+                             && r.Status != RequestStatus.Rejected
+                             && r.RejectionReason == null
+                             && r.CollectedAt == null
+                             && (r.FeeAmount <= 0 || r.IsPaid))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(r => r.CollectedAt, now)
+                        .SetProperty(r => r.Status, RequestStatus.Collected));
+            }
+
+            if (updated <= 0)
+                return Back("تغيّرت حالة الطلب ولا يمكن تأكيد التسليم حالياً.");
+
+            var beneficiaryMessage = isCashCollection
+                ? $"تم تحصيل مبلغ {request.FeeAmount:0.00} ج.م نقداً وتسليم '{request.Product.ProductName}' إليك بنجاح. نتمنى لك دوام الصحة."
+                : $"تم تسليم '{request.Product.ProductName}' إليك بنجاح. نتمنى لك دوام الصحة.";
 
             await _notificationService.QueueUsersAsync(
                 new[] { request.BeneficiaryId },
                 "تم تأكيد تسليم طلبك",
-                $"تم تسليم '{request.Product.ProductName}' إليك بنجاح. نتمنى لك دوام الصحة.",
+                beneficiaryMessage,
                 "/Request/MyRequests");
 
             if (request.Product.DonorId != request.BeneficiaryId &&
@@ -153,7 +203,9 @@ namespace Dawi.Controllers
             await transaction.CommitAsync();
             await _notificationService.DispatchQueuedAsync();
 
-            TempData["SuccessMessage"] = "تم تأكيد تسليم الدواء بنجاح.";
+            TempData["SuccessMessage"] = isCashCollection
+                ? "تم تحصيل المبلغ نقداً وتأكيد تسليم الدواء بنجاح."
+                : "تم تأكيد تسليم الدواء بنجاح.";
             return RedirectToAction(nameof(Index));
         }
     }

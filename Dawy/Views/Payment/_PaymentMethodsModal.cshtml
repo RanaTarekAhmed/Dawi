@@ -1,0 +1,200 @@
+@using Dawi.Models
+@{
+    var stripeEnabled = (bool)(ViewBag.StripeEnabled ?? false);
+    var stripeTestMode = (bool)(ViewBag.StripeTestMode ?? false);
+    var walletOptions = ViewBag.WalletOptions as EgyptianWalletOptions ?? new EgyptianWalletOptions();
+}
+
+<div class="modal fade" id="paymentMethodsModal" tabindex="-1" aria-labelledby="paymentMethodsModalLabel" aria-hidden="true" dir="rtl">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content dawy-surface border">
+            <div class="modal-header border-bottom justify-content-between">
+                <div>
+                    <h5 class="modal-title fw-bold text-teal mb-0" id="paymentMethodsModalLabel">
+                        <i class="bi bi-wallet2 me-1"></i> اختيار وسيلة الدفع
+                    </h5>
+                    <small class="text-muted">
+                        الطلب #<span id="pmOrderIdText">—</span> · <span id="pmProductName">—</span>
+                    </small>
+                </div>
+                <button type="button" class="btn-close m-0" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+
+            <div class="modal-body p-3 p-md-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 rounded-3 dawy-surface-alt border mb-3">
+                    <span class="fw-semibold">المبلغ المطلوب سداده</span>
+                    <span class="fs-4 fw-bold text-teal"><span id="pmAmountText">0.00</span> ج.م</span>
+                </div>
+
+                @if (stripeTestMode)
+                {
+                    <div class="alert alert-info py-2 px-3 small mb-3">
+                        <i class="bi bi-info-circle me-1"></i>
+                        وضع الاختبار (Stripe Test Mode): استخدم البطاقة <code dir="ltr">4242 4242 4242 4242</code> مع أي تاريخ مستقبلي وأي CVC.
+                    </div>
+                }
+
+                <style>
+                    #pmTabs .nav-link {
+                        color: var(--dawy-text);
+                        background-color: var(--dawy-surface-alt);
+                        border-color: var(--dawy-border) !important;
+                        font-weight: 600;
+                    }
+                    #pmTabs .nav-link.active {
+                        background-color: var(--dawy-teal-solid);
+                        border-color: var(--dawy-teal-solid) !important;
+                        color: #ffffff;
+                    }
+                </style>
+                <ul class="nav nav-pills nav-fill gap-2 mb-3" id="pmTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active border" id="pm-tab-card" data-bs-toggle="pill" data-bs-target="#pm-pane-card" type="button" role="tab" aria-controls="pm-pane-card" aria-selected="true">
+                            <i class="bi bi-credit-card me-1"></i> بطاقة بنكية
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link border" id="pm-tab-vf" data-bs-toggle="pill" data-bs-target="#pm-pane-vf" type="button" role="tab" aria-controls="pm-pane-vf" aria-selected="false">
+                            <i class="bi bi-phone me-1"></i> فودافون كاش
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link border" id="pm-tab-ip" data-bs-toggle="pill" data-bs-target="#pm-pane-ip" type="button" role="tab" aria-controls="pm-pane-ip" aria-selected="false">
+                            <i class="bi bi-bank me-1"></i> إنستا باي
+                        </button>
+                    </li>
+                    <li class="nav-item d-none" id="pmCashTabItem" role="presentation">
+                        <button class="nav-link border" id="pm-tab-cash" data-bs-toggle="pill" data-bs-target="#pm-pane-cash" type="button" role="tab" aria-controls="pm-pane-cash" aria-selected="false">
+                            💵 نقداً بالصيدلية
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content" id="pmTabContent">
+                    <!-- 1. Card / Stripe Checkout -->
+                    <div class="tab-pane fade show active" id="pm-pane-card" role="tabpanel" aria-labelledby="pm-tab-card">
+                        <div class="p-3 rounded-3 border dawy-surface-alt">
+                            @if (stripeEnabled)
+                            {
+                                <h6 class="fw-bold text-teal mb-2">الدفع الإلكتروني عبر بوابة Stripe</h6>
+                                <p class="small text-muted mb-3">
+                                    سيتم تحويلك إلى صفحة Stripe الآمنة لإدخال بيانات البطاقة البنكية وتأكيد الدفع فوراً.
+                                </p>
+                            }
+                            else
+                            {
+                                <h6 class="fw-bold text-teal mb-2">بطاقة بنكية (وضع المحاكاة المحلي)</h6>
+                                <p class="small text-muted mb-3">
+                                    مفاتيح Stripe غير مهيأة في هذه البيئة، لذا سيتم تنفيذ الدفع فوراً عبر المحاكاة المحلية لتجربة التدفق كاملاً.
+                                </p>
+                            }
+                            <form asp-controller="Payment" asp-action="Pay" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" class="pm-order-id-input" value="" />
+                                <button type="submit" class="btn btn-teal w-100 py-2">
+                                    <i class="bi bi-lock-fill me-1"></i>
+                                    @(stripeEnabled ? "الانتقال إلى Stripe Checkout" : "تأكيد الدفع بالبطاقة (محاكاة)")
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- 2. Vodafone Cash -->
+                    <div class="tab-pane fade" id="pm-pane-vf" role="tabpanel" aria-labelledby="pm-tab-vf">
+                        <div class="p-3 rounded-3 border dawy-surface-alt mb-3">
+                            <div class="small text-muted mb-1">حوّل المبلغ إلى رقم فودافون كاش الرسمي:</div>
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <div>
+                                    <div class="fw-bold fs-5 text-teal" dir="ltr">@walletOptions.VodafoneCashNumber</div>
+                                    <small class="text-muted">@walletOptions.AccountHolderName</small>
+                                </div>
+                                <button type="button" class="btn btn-outline-teal btn-sm pm-copy-btn" data-copy-text="@walletOptions.VodafoneCashNumber">
+                                    <i class="bi bi-clipboard me-1"></i> نسخ الرقم
+                                </button>
+                            </div>
+                        </div>
+
+                        <form asp-controller="Payment" asp-action="SubmitWalletTransfer" method="post" enctype="multipart/form-data">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" class="pm-order-id-input" value="" />
+                            <input type="hidden" name="provider" value="@PaymentProviders.VodafoneCash" />
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold" for="vfSenderInput">رقم المحفظة المحوّل منها</label>
+                                <input type="text" id="vfSenderInput" name="senderAccount" class="form-control" maxlength="120" dir="ltr" placeholder="010XXXXXXXX" required />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold" for="vfRefInput">الرقم المرجعي للعملية</label>
+                                <input type="text" id="vfRefInput" name="transferReference" class="form-control" maxlength="100" dir="ltr" placeholder="مثال: VF-984512" required />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold" for="vfReceiptInput">صورة إيصال التحويل</label>
+                                <input type="file" id="vfReceiptInput" name="receiptFile" class="form-control" accept=".jpg,.jpeg,.png,.webp" required />
+                                <div class="form-text">صيغ الصور المسموحة: JPG, PNG, WebP (بحد أقصى 5 ميجابايت).</div>
+                            </div>
+                            <button type="submit" class="btn btn-teal w-100 py-2">
+                                <i class="bi bi-upload me-1"></i> إرسال إيصال فودافون كاش للمراجعة
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- 3. InstaPay -->
+                    <div class="tab-pane fade" id="pm-pane-ip" role="tabpanel" aria-labelledby="pm-tab-ip">
+                        <div class="p-3 rounded-3 border dawy-surface-alt mb-3">
+                            <div class="small text-muted mb-1">حوّل المبلغ عبر إنستا باي (InstaPay IPA):</div>
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <div>
+                                    <div class="fw-bold fs-5 text-teal" dir="ltr">@walletOptions.InstaPayHandle</div>
+                                    <small class="text-muted">@walletOptions.AccountHolderName</small>
+                                </div>
+                                <button type="button" class="btn btn-outline-teal btn-sm pm-copy-btn" data-copy-text="@walletOptions.InstaPayHandle">
+                                    <i class="bi bi-clipboard me-1"></i> نسخ العنوان
+                                </button>
+                            </div>
+                        </div>
+
+                        <form asp-controller="Payment" asp-action="SubmitWalletTransfer" method="post" enctype="multipart/form-data">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" class="pm-order-id-input" value="" />
+                            <input type="hidden" name="provider" value="@PaymentProviders.InstaPay" />
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold" for="ipSenderInput">حساب InstaPay أو الرقم المحوّل منه</label>
+                                <input type="text" id="ipSenderInput" name="senderAccount" class="form-control" maxlength="120" dir="ltr" placeholder="username@instapay" required />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold" for="ipRefInput">الرقم المرجعي للتحويل</label>
+                                <input type="text" id="ipRefInput" name="transferReference" class="form-control" maxlength="100" dir="ltr" placeholder="مثال: IP-441092" required />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold" for="ipReceiptInput">صورة إيصال التحويل</label>
+                                <input type="file" id="ipReceiptInput" name="receiptFile" class="form-control" accept=".jpg,.jpeg,.png,.webp" required />
+                                <div class="form-text">صيغ الصور المسموحة: JPG, PNG, WebP (بحد أقصى 5 ميجابايت).</div>
+                            </div>
+                            <button type="submit" class="btn btn-teal w-100 py-2">
+                                <i class="bi bi-upload me-1"></i> إرسال إيصال إنستا باي للمراجعة
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- 4. Cash on Pharmacy Pickup (only when PharmacyPickup & PharmacyId != null) -->
+                    <div class="tab-pane fade d-none" id="pm-pane-cash" role="tabpanel" aria-labelledby="pm-tab-cash">
+                        <div class="p-3 rounded-3 border dawy-surface-alt">
+                            <h6 class="fw-bold text-teal mb-2">💵 الدفع عند الاستلام من الصيدلية (كاش)</h6>
+                            <p class="small text-muted mb-3">
+                                هذا الخيار متاح لأن طلبك محدد للاستلام مباشرة من الصيدلية. لن يتم تسجيل الطلب كمدفوع الآن؛ بل ستسدد المبلغ نقداً للصيدلي عند استلام الدواء في الموعد المحدد.
+                            </p>
+                            <form asp-controller="Payment" asp-action="SelectCashOnPickup" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" class="pm-order-id-input" value="" />
+                                <button type="submit" class="btn btn-teal w-100 py-2">
+                                    تأكيد اختيار الدفع نقداً عند الاستلام
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
